@@ -113,6 +113,20 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
         return if (added == 0 || write("bio", rows)) added else null
     }
 
+    fun controlGoals(): JSONObject = runCatching { JSONObject(prefs.getString("controlGoals", "{}") ?: "{}") }.getOrDefault(JSONObject())
+    fun saveControlGoals(goals: JSONObject): Boolean = prefs.edit().putString("controlGoals", goals.toString()).commit()
+    fun dailyControls(): List<JSONObject> = records("dailyControl").filter { it.optString("date").localDate() != null }.sortedByDescending { it.optString("date") }
+    fun saveDailyControl(entry: JSONObject): Boolean = write("dailyControl", dailyControls().filterNot { it.optString("date") == entry.optString("date") } + entry)
+    fun backup(): JSONObject = JSONObject().apply { prefs.all.forEach { (key, value) -> if (value is String) put(key, value) } }
+    fun restoreMissing(backup: JSONObject): Int? {
+        val editor = prefs.edit()
+        var count = 0
+        for (key in backup.keys()) {
+            if (!prefs.contains(key) && backup.opt(key) is String) { editor.putString(key, backup.getString(key)); count++ }
+        }
+        return if (editor.commit()) count else null
+    }
+
     private fun sameAssessment(a: JSONObject, b: JSONObject): Boolean =
         a.optString("date") == b.optString("date") &&
             a.optString("source").trim().equals(b.optString("source").trim(), ignoreCase = true)

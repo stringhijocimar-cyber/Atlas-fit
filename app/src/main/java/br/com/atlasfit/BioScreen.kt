@@ -23,7 +23,18 @@ internal class BioScreen(private val ui: MainActivity) {
         Metric("weight", "Peso", "kg"), Metric("fat", "Gordura corporal", "%", 100.0),
         Metric("fatKg", "Massa adiposa", "kg"), Metric("leanKg", "Massa livre de gordura", "kg"),
         Metric("muscle", "Massa muscular", "%"), Metric("water", "Água corporal", "%"),
-        Metric("waist", "Cintura", "cm"), Metric("bmi", "IMC", ""),
+        Metric("waist", "Cintura", "cm"), Metric("chest", "Peitoral", "cm"), Metric("arm", "Braço", "cm"),
+        Metric("skeletalKg", "Músculo esquelético", "kg"), Metric("subcutaneousKg", "Gordura subcutânea", "kg"),
+        Metric("subcutaneousPct", "Gordura subcutânea", "%"), Metric("trunkFatKg", "Gordura do tronco", "kg"),
+        Metric("waterKg", "Água total", "kg"), Metric("intracellularKg", "Água intracelular", "kg"),
+        Metric("extracellularKg", "Água extracelular", "kg"), Metric("whr", "Relação cintura-quadril", ""),
+        Metric("heartRate", "Frequência cardíaca", "bpm"), Metric("boneKg", "Massa óssea estimada", "kg"),
+        Metric("proteinKg", "Massa proteica", "kg"), Metric("musclePct", "Proporção muscular", "%"),
+        Metric("armLeftFatKg", "Gordura braço esquerdo", "kg"), Metric("armRightFatKg", "Gordura braço direito", "kg"),
+        Metric("legLeftFatKg", "Gordura perna esquerda", "kg"), Metric("legRightFatKg", "Gordura perna direita", "kg"),
+        Metric("trunkMuscleKg", "Músculo do tronco", "kg"), Metric("armLeftMuscleKg", "Músculo braço esquerdo", "kg"),
+        Metric("armRightMuscleKg", "Músculo braço direito", "kg"), Metric("legLeftMuscleKg", "Músculo perna esquerda", "kg"),
+        Metric("legRightMuscleKg", "Músculo perna direita", "kg"), Metric("bmi", "IMC", ""),
         Metric("visceralLevel", "Nível de gordura visceral", ""), Metric("bmrKcal", "Metabolismo basal", "kcal")
     )
 
@@ -38,7 +49,7 @@ internal class BioScreen(private val ui: MainActivity) {
             return
         }
         ui.section(page, "Evolução por indicador")
-        for (metric in metrics.take(3)) {
+        for (metric in metrics.filter { it.key in setOf("weight","fat","fatKg","leanKg","skeletalKg","waist","chest","arm","subcutaneousKg","trunkFatKg","visceralLevel") }) {
             val points = entries.mapNotNull { entry ->
                 val value = entry.number(metric.key) ?: return@mapNotNull null
                 entry.optString("date").localDate()?.let { it to value }
@@ -170,7 +181,10 @@ internal class BioScreen(private val ui: MainActivity) {
                 }
                 result.toString()
             } ?: error("Arquivo indisponível")
-            val rows = JSONArray(content)
+            val root = if (content.trimStart().startsWith("{")) JSONObject(content) else null
+            val rows = root?.getJSONArray("assessments") ?: JSONArray(content)
+            val goals = root?.optJSONObject("goals")
+            if (goals != null) require(ControlScreen.validGoals(goals))
             require(rows.length() in 1..500)
             (0 until rows.length()).map { index ->
                 val row = rows.getJSONObject(index)
@@ -194,15 +208,18 @@ internal class BioScreen(private val ui: MainActivity) {
                 }
                 require(metrics.any { entry.has(it.key) })
                 entry
-            }
+            }.let { it to goals }
         }.getOrElse {
             ui.message("Arquivo inválido. Selecione um histórico JSON de avaliações Atlas Fit.")
             return
         }
-        when (val added = ui.store.importAssessments(incoming)) {
+        when (val added = ui.store.importAssessments(incoming.first)) {
             null -> ui.message("Falha ao importar. Tente novamente.")
             0 -> ui.message("As avaliações já estão no histórico.")
             else -> ui.message("$added avaliações importadas")
+        }
+        if (incoming.second != null && ui.store.controlGoals().length() == 0) {
+            if (ui.store.saveControlGoals(incoming.second!!)) ui.message("Metas importadas no Projeto corporal")
         }
         show()
     }

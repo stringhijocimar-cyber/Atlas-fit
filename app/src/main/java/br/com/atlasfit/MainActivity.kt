@@ -42,6 +42,7 @@ internal fun Double.br(): String = java.text.NumberFormat.getNumberInstance(ptBr
 class MainActivity : Activity() {
     internal val store by lazy { TrainingStore(getSharedPreferences("atlas_fit", MODE_PRIVATE)) }
     private val bio by lazy { BioScreen(this) }
+    private val control by lazy { ControlScreen(this) }
     private val training by lazy { ExerciseScreens(this) }
     private lateinit var content: LinearLayout
     private var back: (() -> Unit)? = null
@@ -59,6 +60,7 @@ class MainActivity : Activity() {
             "library" -> training.library()
             "report" -> report()
             "bio" -> bio.show()
+            "control", "dailyControl" -> control.show()
             else -> home()
         }
     }
@@ -110,7 +112,7 @@ class MainActivity : Activity() {
             "workout", "exercise" -> "home"
             "guide" -> "library"
             "session" -> "report"
-            "bioForm" -> "bio"
+            "bioForm", "control", "dailyControl" -> "bio"
             else -> page
         }
         val tabs = listOf(
@@ -174,6 +176,7 @@ class MainActivity : Activity() {
             split.addView(ExerciseArt.phase(this, guide, end = true), LinearLayout.LayoutParams(dp(106), dp(106)))
             button(hero, "Abrir ficha  ›", primary = true) { workout(heroPlan, full, date) }
         }
+        button(page, "Projeto corporal · metas e consistência", primary = true, action = control::show)
         val shortcut = row(page)
         button(shortcut, "Biblioteca visual", weighted = true, action = training::library)
         button(shortcut, "Agenda semanal", weighted = true, action = ::calendar)
@@ -464,6 +467,8 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == BioScreen.IMPORT_REQUEST && resultCode == RESULT_OK) {
             data?.data?.let(bio::importFile)
+        } else if (resultCode == RESULT_OK) {
+            data?.data?.let { control.document(requestCode, it) }
         }
     }
 }
