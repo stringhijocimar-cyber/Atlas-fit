@@ -20,6 +20,12 @@ internal class TabIcon(context: Context, private val tab: String, color: Int) : 
         fun line(x: Float, y: Float, x2: Float, y2: Float) = canvas.drawLine(x, y, x2, y2, paint)
         fun box(x: Float, y: Float, x2: Float, y2: Float) = canvas.drawRoundRect(x, y, x2, y2, 2f, 2f, paint)
         when (tab) {
+            "photos" -> {
+                box(3f,6f,21f,20f); canvas.drawCircle(12f,13f,4f,paint);line(8f,3f,16f,3f)
+            }
+            "pdf" -> {
+                box(5f,2f,19f,22f);line(8f,8f,16f,8f);line(8f,12f,16f,12f);line(8f,16f,14f,16f)
+            }
             "dashboard" -> {
                 box(3f,3f,11f,11f); box(14f,3f,21f,11f)
                 box(3f,14f,11f,21f); box(14f,14f,21f,21f)

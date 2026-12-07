@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.atlasfit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "3.1"
+        versionCode = 9
+        versionName = "3.2"
     }
 
     compileOptions {

@@ -27,12 +27,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal val ptBr = Locale.forLanguageTag("pt-BR")
-internal val backgroundColor = Color.rgb(11, 15, 22)
-internal val panelColor = Color.rgb(23, 31, 43)
-internal val accentColor = Color.rgb(105, 211, 255)
-internal val mutedColor = Color.rgb(171, 188, 208)
-internal val successColor = Color.rgb(103, 230, 173)
-internal val outlineColor = Color.rgb(50, 67, 86)
+internal val backgroundColor = Color.rgb(9, 14, 18)
+internal val panelColor = Color.rgb(20, 29, 35)
+internal val accentColor = Color.rgb(182, 246, 112)
+internal val mutedColor = Color.rgb(163, 181, 190)
+internal val successColor = Color.rgb(108, 229, 189)
+internal val outlineColor = Color.rgb(43, 59, 65)
 internal fun LocalDate.br(): String = format(DateTimeFormatter.ofPattern("dd/MM/uuuu", ptBr))
 internal fun Double.br(): String = java.text.NumberFormat.getNumberInstance(ptBr).apply {
     isGroupingUsed = false
@@ -53,6 +53,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = backgroundColor
+        window.navigationBarColor = backgroundColor
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         reportDays = savedInstanceState?.getInt("reportDays", 30) ?: 30
         calendarWeek = savedInstanceState?.getString("week")?.localDate()
@@ -98,17 +101,19 @@ class MainActivity : Activity() {
         }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(20))
+            setPadding(dp(16), dp(10), dp(16), dp(24))
             descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
             isFocusableInTouchMode = true
         }
         shell.addView(ScrollView(this).apply {
             isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
             addView(content)
         }, LinearLayout.LayoutParams(-1, 0, 1f))
         val navigation = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = surface(panelColor, 24, outlineColor)
+            background = surface(panelColor, 26, outlineColor)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         val selected = when (page) {
@@ -132,23 +137,23 @@ class MainActivity : Activity() {
             navigation.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                if (active) background = surface(0xff243e52.toInt(), 19)
+                if (active) background = surface(0xff2b3c29.toInt(), 20)
                 isSelected = active
                 contentDescription = name
                 isFocusable = true
-                addView(TabIcon(this@MainActivity, key, color), LinearLayout.LayoutParams(dp(22), dp(22)))
+                addView(TabIcon(this@MainActivity, key, color), LinearLayout.LayoutParams(dp(23), dp(23)))
                 addView(TextView(this@MainActivity).apply {
                     text = name
                     setTextColor(color)
-                    textSize = 10f
+                    textSize = 11f
                     typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 })
                 setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(0, dp(51), 1f))
+            }, LinearLayout.LayoutParams(0, dp(56), 1f))
         }
-        shell.addView(navigation, LinearLayout.LayoutParams(-1, dp(60)).apply {
+        shell.addView(navigation, LinearLayout.LayoutParams(-1, dp(64)).apply {
             setMargins(dp(12), dp(4), dp(12), dp(6))
         })
         setContentView(shell)
@@ -156,31 +161,68 @@ class MainActivity : Activity() {
         if (page in setOf("workout", "exercise", "guide", "session", "bioForm", "dailyControl", "insights", "photos") && onBack != null) {
             button(mast, "Voltar", compact = true, action = onBack).contentDescription = "Voltar"
         }
-        line(mast, "  ATLAS  /  FIT", 13, accentColor, bold = true).letterSpacing = .12f
+        val brand = TextView(this).apply {
+            text = "A"; textSize = 21f; typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+            setTextColor(backgroundColor); gravity = Gravity.CENTER; background = surface(accentColor, 12)
+        }
+        mast.addView(brand, LinearLayout.LayoutParams(dp(38),dp(38)).apply { marginEnd=dp(10) })
+        val brandText=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        mast.addView(brandText,LinearLayout.LayoutParams(0,-2,1f))
+        line(brandText,"ATLAS FIT",16,bold=true).apply { letterSpacing=.09f; setPadding(0,0,0,0) }
+        line(brandText,"PERFORMANCE & SAÚDE",9,mutedColor).apply { letterSpacing=.1f; setPadding(0,0,0,0) }
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-        line(mast, "   v$version", 12, mutedColor)
-        line(content, title, if (page in setOf("exercise", "guide")) 27 else 32, bold = true)
+        line(mast, "v$version", 11, mutedColor).apply {
+            background=surface(panelColor,10,outlineColor); setPadding(dp(8),dp(5),dp(8),dp(5))
+        }
+        line(content, title, if (page in setOf("exercise", "guide")) 26 else 30, bold = true).apply {
+            typeface=Typeface.create("sans-serif-black",Typeface.NORMAL)
+            setPadding(0,dp(20),0,dp(8))
+        }
         content.requestFocus()
         return content
     }
 
     private fun dashboard() {
         val page = screen("dashboard", "Meu projeto corporal", null)
+        line(page,LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, dd 'de' MMMM",ptBr)),13,mutedColor)
+        val today=LocalDate.now()
+        val planned=store.planned(today)
+        val hero=card(page,highlighted=true)
+        line(hero,"FOCO DE HOJE",11,accentColor,bold=true).letterSpacing=.12f
+        line(hero,planned?.title(planned==TrainingPlan.complete(today)) ?: "Dia de recuperação",24,bold=true)
+        line(hero,"Consistência acima da pressa.",14,mutedColor)
+        val actions=row(hero)
+        button(actions,"Treinar",weighted=true,primary=true,action=::home)
+        button(actions,"Registrar dia",weighted=true,action=control::registerToday)
         insights.overview(page)
-        section(page, "Acesso rápido")
-        val shortcuts = card(page)
-        val first = row(shortcuts)
-        button(first, "Treinar", weighted = true, primary = true, action = ::home)
-        button(first, "Registrar dia", weighted = true, action = control::registerToday)
-        val second = row(shortcuts)
-        button(second, "Bioimpedância", weighted = true, action = bio::show)
-        button(second, "Metas e hábitos", weighted = true, action = control::show)
-        val third = row(shortcuts)
-        button(third, "Fotos corporais", weighted = true, action = insights::photos)
-        button(third, "Análise completa", weighted = true, action = insights::show)
-        button(shortcuts, "Histórico de treinos", action = ::report)
-        button(shortcuts, "Relatório PDF", action = insights::reportPicker)
-        line(page, "Seu histórico permanece local. Se não houver dados, importe seu arquivo na aba Evolução.", 13, mutedColor)
+        section(page,"Explore")
+        val items=listOf(
+            Triple("bio","Bioimpedância",bio::show),
+            Triple("control","Metas e hábitos",control::show),
+            Triple("photos","Fotos corporais",insights::photos),
+            Triple("dashboard","Análise completa",insights::show),
+            Triple("report","Histórico de treinos",::report),
+            Triple("pdf","Relatório PDF",insights::reportPicker)
+        )
+        for (pair in items.chunked(2)) {
+            val group=row(page)
+            for ((icon,label,action) in pair) shortcutTile(group,icon,label,action)
+        }
+        line(page,"Dados privados no aparelho. Importe seu histórico pela aba Evolução.",12,mutedColor)
+    }
+
+    internal fun shortcutTile(parent: LinearLayout, icon:String, label:String, action:()->Unit) {
+        val tile=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(12),dp(12),dp(12),dp(12))
+            background=android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x30b6f670),surface(panelColor,20,outlineColor),null)
+            isFocusable=true
+            contentDescription=label
+            addView(TabIcon(this@MainActivity,icon,accentColor),LinearLayout.LayoutParams(dp(25),dp(25)))
+            line(this,label,14,bold=true).apply { minLines=2; importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+            setOnClickListener { action() }
+        }
+        parent.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(dp(3),dp(4),dp(3),dp(4)) })
     }
 
     private fun home() {
@@ -403,14 +445,15 @@ class MainActivity : Activity() {
     internal fun dp(value: Int): Int = (resources.displayMetrics.density * value + 0.5f).toInt()
     internal fun message(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
-    internal fun section(parent: LinearLayout, text: String) = line(parent, text, 20, bold = true)
+    internal fun section(parent: LinearLayout, text: String) = line(parent, text, 20, bold = true).apply { setPadding(0,dp(18),0,dp(7)) }
 
     internal fun line(parent: LinearLayout, value: String, size: Int = 16, color: Int = Color.WHITE, bold: Boolean = false): TextView =
         TextView(this).apply {
             text = value
             textSize = size.toFloat()
             setTextColor(color)
-            if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+            setLineSpacing(dp(2).toFloat(), 1f)
             setPadding(0, dp(4), 0, dp(5))
             parent.addView(this)
         }
@@ -429,8 +472,8 @@ class MainActivity : Activity() {
     internal fun card(parent: LinearLayout, highlighted: Boolean = false): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(14), dp(12), dp(14), dp(12))
-        background = if (highlighted) surface(0xff18334a.toInt(), 22, 0xff356182.toInt(), 0xff182230.toInt())
-            else surface(panelColor, 20, outlineColor)
+        background = if (highlighted) surface(0xff253b2a.toInt(), 24, 0xff405c39.toInt(), 0xff182622.toInt())
+            else surface(panelColor, 22, outlineColor)
         parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(5)
             bottomMargin = dp(7)
@@ -449,12 +492,12 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             minimumWidth = 0
             minWidth = 0
-            minHeight = dp(if (compact) 42 else 47)
+            minHeight = dp(if (compact) 44 else 50)
             setPadding(dp(if (compact) 10 else 8), dp(6), dp(if (compact) 10 else 8), dp(6))
-            setTextColor(if (primary) 0xff071726.toInt() else accentColor)
+            setTextColor(if (primary) backgroundColor else Color.WHITE)
             background = android.graphics.drawable.RippleDrawable(
-                ColorStateList.valueOf(0x2269d3ff), if (primary) surface(accentColor, 13, gradientEnd = 0xff3ca6f6.toInt())
-                else surface(0xff223348.toInt(), 13, outlineColor), null
+                ColorStateList.valueOf(0x30b6f670), if (primary) surface(accentColor, 16)
+                else surface(0xff27353b.toInt(), 16, outlineColor), null
             )
             stateListAnimator = null
             setOnClickListener { action() }
@@ -476,6 +519,9 @@ class MainActivity : Activity() {
             setSingleLine(true)
             setTextColor(Color.WHITE)
             setHintTextColor(mutedColor)
+            minHeight=dp(50)
+            background=surface(0xff111b20.toInt(),14,outlineColor)
+            setPadding(dp(12),dp(9),dp(12),dp(9))
             val type = if (!numeric) InputType.TYPE_CLASS_TEXT else InputType.TYPE_CLASS_NUMBER or
                 (if (decimals) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
             inputType = type
@@ -485,7 +531,7 @@ class MainActivity : Activity() {
             }
             setText(value)
         }
-        parent.addView(field, LinearLayout.LayoutParams(if (weighted) 0 else -1, -2, if (weighted) 1f else 0f))
+        parent.addView(field, LinearLayout.LayoutParams(if (weighted) 0 else -1, -2, if (weighted) 1f else 0f).apply { setMargins(dp(2),dp(4),dp(2),dp(6)) })
         return field
     }
 

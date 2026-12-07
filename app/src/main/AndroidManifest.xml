@@ -5,7 +5,7 @@
         android:enableOnBackInvokedCallback="false"
         android:icon="@drawable/atlas_icon"
         android:label="Atlas Fit"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/AtlasTheme"
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"

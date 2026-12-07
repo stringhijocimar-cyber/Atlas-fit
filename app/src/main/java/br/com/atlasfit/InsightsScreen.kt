@@ -24,23 +24,34 @@ internal class InsightsScreen(private val ui: MainActivity) {
     private fun rounded(v:Double) = (kotlin.math.round(v*10)/10).br()
     fun overview(page:LinearLayout) {
         val goals = ui.store.controlGoals()
-        val panel = ui.card(page, highlighted=true)
-        ui.line(panel,"COMPOSIÇÃO CORPORAL",12,accentColor,bold=true)
+        ui.section(page,"Composição corporal")
         val keyMetrics = listOf("weight","fat","leanKg","visceralLevel")
         for (pair in keyMetrics.chunked(2)) {
-            val row = ui.row(panel)
+            val row=ui.row(page)
             for (key in pair) {
-                val metric = metrics.first { it.key == key }
-                val column = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(4),ui.dp(8),ui.dp(4),ui.dp(8)) }
-                row.addView(column,LinearLayout.LayoutParams(0,-2,1f))
-                val p = points(key)
-                val latest = p.lastOrNull()
-                ui.line(column,metric.label,13,mutedColor)
-                ui.line(column,latest?.let { "${rounded(it.second)} ${metric.unit}" } ?: "—",24,bold=true)
-                if (p.size > 1) {
-                    val delta = p.last().second - p.first().second
-                    ui.line(column,"Variação: ${if(delta>0) "+" else ""}${rounded(delta)}",12,mutedColor)
-                } else if(latest!=null) ui.line(column,latest.first.br(),12,mutedColor)
+                val metric=metrics.first { it.key==key }
+                val column=LinearLayout(ui).apply {
+                    orientation=LinearLayout.VERTICAL
+                    setPadding(ui.dp(12),ui.dp(10),ui.dp(12),ui.dp(10))
+                    background=ui.surface(panelColor,20,outlineColor)
+                }
+                row.addView(column,LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(ui.dp(3),ui.dp(4),ui.dp(3),ui.dp(4)) })
+                val p=points(key)
+                val latest=p.lastOrNull()
+                ui.line(column,metric.label,12,mutedColor)
+                ui.line(column,latest?.let { rounded(it.second) } ?: "—",29,bold=true).apply {
+                    typeface=android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.NORMAL)
+                    setPadding(0,0,0,0)
+                }
+                ui.line(column,metric.unit,12,mutedColor)
+                if(p.size>1) {
+                    val delta=p.last().second-p.first().second
+                    ui.line(column,"${if(delta>0) "+" else ""}${rounded(delta)} ${if(key=="fat") "p.p." else metric.unit}",13,accentColor,bold=true)
+                    column.addView(MiniTrendView(ui,p.takeLast(12)),LinearLayout.LayoutParams(-1,ui.dp(40)))
+                } else {
+                    ui.line(column,latest?.first?.br() ?: "Sem registro",12,mutedColor)
+                    column.addView(android.view.View(ui),LinearLayout.LayoutParams(-1,ui.dp(40)))
+                }
             }
         }
         val goalPanel = ui.card(page)
@@ -65,7 +76,23 @@ internal class InsightsScreen(private val ui: MainActivity) {
         val cardio=sessions.filter { it.workout in listOf(Workout.CARDIO,Workout.PESOS) }.map { it.date }.distinct().size
         val activity=ui.card(page)
         ui.line(activity,"Semana atual",19,bold=true)
-        ui.line(activity,"Musculação: $strength/3 dias   |   Condomínio: $cardio/2 dias",14)
+        val strip=ui.row(activity)
+        for (offset in 0..6) {
+            val date=week.plusDays(offset.toLong())
+            val done=sessions.any { it.date==date }
+            val day=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL; gravity=android.view.Gravity.CENTER }
+            strip.addView(day,LinearLayout.LayoutParams(0,-2,1f))
+            ui.line(day,listOf("S","T","Q","Q","S","S","D")[offset],11,mutedColor)
+            val dot=android.widget.TextView(ui).apply {
+                text=if(done) "✓" else if(date==now) "•" else "–"
+                textSize=15f; gravity=android.view.Gravity.CENTER
+                setTextColor(if(done) backgroundColor else mutedColor)
+                background=ui.surface(if(done) accentColor else 0xff29373c.toInt(),14,if(date==now) accentColor else null)
+                contentDescription="${date.br()}: ${if(done) "treino registrado" else "sem treino registrado"}"
+            }
+            day.addView(dot,LinearLayout.LayoutParams(ui.dp(29),ui.dp(29)))
+        }
+        ui.line(activity,"Musculação: $strength/3 dias  ·  Condomínio: $cardio/2 dias",14)
         val today=ui.store.dailyControls().firstOrNull { it.optString("date")==now.toString() }
         ui.line(activity,if(today==null) "Registro diário ainda não preenchido." else "Registro diário disponível.",13,mutedColor)
     }
