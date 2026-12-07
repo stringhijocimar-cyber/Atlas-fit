@@ -88,7 +88,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             for((key,field) in listOf("fat" to fat,"lean" to lean)) {
                 if(field.text.isBlank())continue
                 val value=field.text.toString().decimal()
-                if(value==null || value<=0 || value>if(key=="fat")99.0 else 250.0) { field.error="Valor inválido";return@button }
+                if(value==null || value<=0 || value>(if(key=="fat")99.0 else 250.0)) { field.error="Valor inválido";return@button }
                 obj.put(key,value)
             }
             val profile=JSONObject().put("goal",goal.selectedItemPosition).put("days",days.selectedItemPosition+2)

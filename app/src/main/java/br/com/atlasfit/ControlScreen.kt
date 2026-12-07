@@ -47,7 +47,7 @@ internal class ControlScreen(private val ui: MainActivity) {
         val panel = ui.card(page)
         ui.line(panel,"Consistência semanal · ${week.br()}",19,bold=true)
         val strength = sessions.filter { it.workout in TrainingPlan.gym || (it.workout == Workout.PERSONAL && ui.store.items(it).any { ex -> !ex.cardio }) }.map { it.date }.distinct().size
-        val cardio = sessions.filter { it.workout in listOf(Workout.CARDIO, Workout.PESOS) }.map { it.date }.distinct().size
+        val cardio = sessions.filter { it.workout in listOf(Workout.CARDIO, Workout.PESOS) || (it.workout == Workout.PERSONAL && ui.store.items(it).any { ex -> ex.cardio }) }.map { it.date }.distinct().size
         val counts = mutableListOf<Pair<Int,Int>>()
         val elapsed = mutableListOf<Pair<Int,Int>>()
         val days = end.dayOfWeek.value

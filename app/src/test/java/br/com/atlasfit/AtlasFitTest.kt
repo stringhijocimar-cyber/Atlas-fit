@@ -113,6 +113,16 @@ class AtlasFitTest {
         assertEquals("kg",row.optString("muscleUnit"))
     }
 
+    @Test fun generatedTrainingUsesKnownExercisesAndRespectsDays() {
+        for (days in 2..5) for (goal in 0..3) for (equipment in 0..1) {
+            val plan = PersonalPlanner.generate(goal,days,30,0,1,equipment)
+            assertEquals(days,plan.size)
+            assertEquals(days,plan.map { it.offset }.distinct().size)
+            assertTrue(plan.all { it.offset in 0..6 && it.items.isNotEmpty() })
+            assertTrue(plan.flatMap { it.items }.all { item -> ExerciseGuides.exercises.any { it.name==item.name } })
+        }
+    }
+
     private fun preferences(data: MutableMap<String, String>): SharedPreferences {
         fun editor(): SharedPreferences.Editor = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)

@@ -73,7 +73,7 @@ internal class InsightsScreen(private val ui: MainActivity) {
         val now=LocalDate.now()
         val sessions=ui.store.sessions().filter { it.date in week..now }
         val strength=sessions.filter { it.workout in TrainingPlan.gym || (it.workout == Workout.PERSONAL && ui.store.items(it).any { ex -> !ex.cardio }) }.map { it.date }.distinct().size
-        val cardio=sessions.filter { it.workout in listOf(Workout.CARDIO,Workout.PESOS) }.map { it.date }.distinct().size
+        val cardio=sessions.filter { it.workout in listOf(Workout.CARDIO, Workout.PESOS) || (it.workout == Workout.PERSONAL && ui.store.items(it).any { ex -> ex.cardio }) }.map { it.date }.distinct().size
         val activity=ui.card(page)
         ui.line(activity,"Semana atual",19,bold=true)
         val strip=ui.row(activity)

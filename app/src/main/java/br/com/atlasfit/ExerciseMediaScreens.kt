@@ -39,7 +39,9 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
             muscleLegend(panel, guide)
         }
         val controls = ui.row(panel)
-        ui.button(controls, "▶  Animar fases", weighted = true, primary = true) { movement(exercise, guide) }
+        ui.button(controls, if (JointMotionView.supports(guide.id)) "▶ Movimento contínuo" else "▶ Ver fases", weighted = true, primary = true) {
+            if (JointMotionView.supports(guide.id)) continuous(exercise,guide) else movement(exercise, guide)
+        }
         ExerciseGuides.apparatus(guide)?.let { apparatus ->
             ui.button(controls, "Equipamento", weighted = true) { equipment(guide, apparatus) }
         }
@@ -56,11 +58,34 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         }
     }
 
+    private fun continuous(exercise:Exercise,guide:ExerciseGuide) {
+        val body=dialogBody()
+        ui.line(body,"ANIMAÇÃO ARTICULADA · MODELO ILUSTRATIVO",11,accentColor,bold=true)
+        val motion=JointMotionView(ui,guide.id)
+        body.addView(motion,LinearLayout.LayoutParams(-1,ui.dp(300)))
+        val caption=ui.line(body,"Ciclo contínuo · ritmo didático",13,mutedColor)
+        val row=ui.row(body)
+        var playing=true
+        var slow=false
+        lateinit var toggle:Button
+        toggle=ui.button(row,"Pausar",weighted=true,primary=true) { playing=!playing; motion.playing=playing; toggle.text=if(playing)"Pausar" else "Reproduzir" }
+        ui.button(row,"Reiniciar",weighted=true) { motion.reset() }
+        lateinit var speed:Button
+        speed=ui.button(body,"Velocidade: normal") { slow=!slow; motion.slow=slow;speed.text=if(slow)"Velocidade: lenta" else "Velocidade: normal";caption.text=if(slow)"Ciclo contínuo · câmera lenta" else "Ciclo contínuo · ritmo didático" }
+        muscleLegend(body,guide)
+        ui.line(body,"Demonstração esquemática, não um modelo 3D ou correção de postura. Confira o vídeo de execução.",13,mutedColor)
+        videoButton(body,exercise)
+        val dlg=dialog(exercise.name,body)
+        dlg.setOnDismissListener { motion.playing=false }
+        dlg.show()
+    }
+
     private fun movement(exercise: Exercise, guide: ExerciseGuide) {
         val body = dialogBody()
         val art = ExerciseArt.phase(ui, guide)
         body.addView(art, LinearLayout.LayoutParams(-1, ui.dp(245)))
         val caption = ui.line(body, "Fase 1 de 2 · Início", 13, accentColor, bold = true)
+        ui.line(body,"Duas poses ilustrativas. Para movimento real, veja o vídeo.",12,mutedColor)
         val phases = ui.row(body)
         lateinit var animationButton: Button
         var playing = true
