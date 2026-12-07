@@ -48,7 +48,7 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private var back: (() -> Unit)? = null
     private var reportDays = 30
-    private var currentPage = "home"
+    private var currentPage = "dashboard"
     private var calendarWeek: LocalDate? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,7 +63,8 @@ class MainActivity : Activity() {
             "bio" -> bio.show()
             "control", "dailyControl" -> control.show()
             "insights", "photos" -> insights.show()
-            else -> home()
+            "home" -> home()
+            else -> dashboard()
         }
     }
 
@@ -79,7 +80,7 @@ class MainActivity : Activity() {
         back?.invoke() ?: super.onBackPressed()
     }
 
-    internal fun screen(page: String, title: String, onBack: (() -> Unit)? = ::home): LinearLayout {
+    internal fun screen(page: String, title: String, onBack: (() -> Unit)? = ::dashboard): LinearLayout {
         currentPage = page
         back = onBack
         val shell = LinearLayout(this).apply {
@@ -112,17 +113,18 @@ class MainActivity : Activity() {
         }
         val selected = when (page) {
             "workout", "exercise" -> "home"
-            "guide" -> "library"
-            "session" -> "report"
-            "bioForm", "control", "dailyControl", "insights", "photos" -> "bio"
+            "guide", "library", "session", "report" -> "home"
+            "bioForm" -> "bio"
+            "dailyControl" -> "control"
+            "insights", "photos" -> "dashboard"
             else -> page
         }
         val tabs = listOf(
+            Triple("dashboard", "Início", ::dashboard),
             Triple("home", "Treino", ::home),
-            Triple("library", "Exercícios", training::library),
             Triple("calendar", "Agenda", ::calendar),
-            Triple("report", "Histórico", ::report),
-            Triple("bio", "Evolução", bio::show)
+            Triple("bio", "Evolução", bio::show),
+            Triple("control", "Diário", control::show)
         )
         tabs.forEach { (key, name, action) ->
             val active = key == selected
@@ -151,18 +153,38 @@ class MainActivity : Activity() {
         })
         setContentView(shell)
         val mast = row(content).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (page in setOf("workout", "exercise", "guide", "session", "bioForm") && onBack != null) {
+        if (page in setOf("workout", "exercise", "guide", "session", "bioForm", "dailyControl", "insights", "photos") && onBack != null) {
             button(mast, "Voltar", compact = true, action = onBack).contentDescription = "Voltar"
         }
-        line(mast, "  ATLAS  /  FIT", 13, accentColor, bold = true).letterSpacing = .19f
+        line(mast, "  ATLAS  /  FIT", 13, accentColor, bold = true).letterSpacing = .12f
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        line(mast, "   v$version", 12, mutedColor)
         line(content, title, if (page in setOf("exercise", "guide")) 27 else 32, bold = true)
         content.requestFocus()
         return content
     }
 
+    private fun dashboard() {
+        val page = screen("dashboard", "Meu projeto corporal", null)
+        insights.overview(page)
+        section(page, "Acesso rápido")
+        val shortcuts = card(page)
+        val first = row(shortcuts)
+        button(first, "Treinar", weighted = true, primary = true, action = ::home)
+        button(first, "Registrar dia", weighted = true, action = control::registerToday)
+        val second = row(shortcuts)
+        button(second, "Bioimpedância", weighted = true, action = bio::show)
+        button(second, "Metas e hábitos", weighted = true, action = control::show)
+        val third = row(shortcuts)
+        button(third, "Fotos corporais", weighted = true, action = insights::photos)
+        button(third, "Análise completa", weighted = true, action = insights::show)
+        button(shortcuts, "Histórico de treinos", action = ::report)
+        button(shortcuts, "Relatório PDF", action = insights::reportPicker)
+        line(page, "Seu histórico permanece local. Se não houver dados, importe seu arquivo na aba Evolução.", 13, mutedColor)
+    }
+
     private fun home() {
-        val page = screen("home", "Seu treino", null)
-        insights.homeSummary(page)
+        val page = screen("home", "Seu treino", ::dashboard)
         val date = LocalDate.now()
         val today = store.planned(date)
         val complete = TrainingPlan.complete(date)
@@ -183,6 +205,7 @@ class MainActivity : Activity() {
         val shortcut = row(page)
         button(shortcut, "Biblioteca visual", weighted = true, action = training::library)
         button(shortcut, "Agenda semanal", weighted = true, action = ::calendar)
+        button(page, "Histórico e cargas", action = ::report)
         section(page, "Suas fichas")
         for (plan in TrainingPlan.gym) {
             val item = card(page)

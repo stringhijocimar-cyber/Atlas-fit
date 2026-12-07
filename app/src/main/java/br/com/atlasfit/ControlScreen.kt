@@ -20,6 +20,7 @@ internal class ControlScreen(private val ui: MainActivity) {
         Field("mood", "Humor (0–10)", 10.0), Field("libido", "Libido (0–10)", 10.0),
         Field("hunger", "Fome (0–10)", 10.0), Field("palpitations", "Palpitações (0–10)", 10.0), Field("constipation", "Constipação (0–10)", 10.0)
     )
+    fun registerToday() { dailyForm(LocalDate.now()) }
     fun show() {
         val page = ui.screen("control", "Projeto corporal")
         ui.line(page, "Consistência acima da pressa. Metas editáveis, dados locais e projeções não garantidas.", 14, mutedColor)

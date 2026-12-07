@@ -22,6 +22,54 @@ internal class InsightsScreen(private val ui: MainActivity) {
             .groupBy { it.first }.map { (d,rows) -> d to rows.first().second }.sortedBy { it.first }
     }
     private fun rounded(v:Double) = (kotlin.math.round(v*10)/10).br()
+    fun overview(page:LinearLayout) {
+        val goals = ui.store.controlGoals()
+        val panel = ui.card(page, highlighted=true)
+        ui.line(panel,"COMPOSIÇÃO CORPORAL",12,accentColor,bold=true)
+        val keyMetrics = listOf("weight","fat","leanKg","visceralLevel")
+        for (pair in keyMetrics.chunked(2)) {
+            val row = ui.row(panel)
+            for (key in pair) {
+                val metric = metrics.first { it.key == key }
+                val column = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(4),ui.dp(8),ui.dp(4),ui.dp(8)) }
+                row.addView(column,LinearLayout.LayoutParams(0,-2,1f))
+                val p = points(key)
+                val latest = p.lastOrNull()
+                ui.line(column,metric.label,13,mutedColor)
+                ui.line(column,latest?.let { "${rounded(it.second)} ${metric.unit}" } ?: "—",24,bold=true)
+                if (p.size > 1) {
+                    val delta = p.last().second - p.first().second
+                    ui.line(column,"Variação: ${if(delta>0) "+" else ""}${rounded(delta)}",12,mutedColor)
+                } else if(latest!=null) ui.line(column,latest.first.br(),12,mutedColor)
+            }
+        }
+        val goalPanel = ui.card(page)
+        ui.line(goalPanel,"Metas corporais",19,bold=true)
+        for ((key,goalKey,label) in listOf(Triple("fat","fat","Gordura corporal (%)"),Triple("leanKg","lean","Massa magra (kg)"))) {
+            val p = points(key)
+            val goal = goals.number(goalKey)
+            ui.line(goalPanel,"$label · ${p.lastOrNull()?.let { rounded(it.second) } ?: "—"} → ${goal?.let { rounded(it) } ?: "Definir"}",14)
+            if (p.isNotEmpty() && goal != null && goal != p.first().second) {
+                val value = ((p.last().second-p.first().second)/(goal-p.first().second)*100).coerceIn(0.0,100.0)
+                val bar = android.widget.ProgressBar(ui,null,android.R.attr.progressBarStyleHorizontal).apply {
+                    max=100; progress=value.toInt(); progressTintList=android.content.res.ColorStateList.valueOf(successColor)
+                }
+                goalPanel.addView(bar,LinearLayout.LayoutParams(-1,ui.dp(12)))
+                ui.line(goalPanel,"${rounded(value)}% desde a primeira leitura",12,mutedColor)
+            }
+        }
+        val week=TrainingPlan.monday(LocalDate.now())
+        val now=LocalDate.now()
+        val sessions=ui.store.sessions().filter { it.date in week..now }
+        val strength=sessions.filter { it.workout in TrainingPlan.gym }.map { it.date }.distinct().size
+        val cardio=sessions.filter { it.workout in listOf(Workout.CARDIO,Workout.PESOS) }.map { it.date }.distinct().size
+        val activity=ui.card(page)
+        ui.line(activity,"Semana atual",19,bold=true)
+        ui.line(activity,"Musculação: $strength/3 dias   |   Condomínio: $cardio/2 dias",14)
+        val today=ui.store.dailyControls().firstOrNull { it.optString("date")==now.toString() }
+        ui.line(activity,if(today==null) "Registro diário ainda não preenchido." else "Registro diário disponível.",13,mutedColor)
+    }
+    fun reportPicker() { pick(83,"application/pdf",true) }
     fun homeSummary(page:LinearLayout) {
         val card = ui.card(page, highlighted=true)
         ui.line(card,"Painel de evolução",20,bold=true)
@@ -111,7 +159,7 @@ internal class InsightsScreen(private val ui: MainActivity) {
     private val photoDir get()=File(ui.filesDir,"progressPhotos").apply { mkdirs() }
     private var photoDate=LocalDate.now()
     private val photoAngles=listOf("Frente","Perfil","Costas")
-    private fun photos() {
+    fun photos() {
         val page=ui.screen("photos","Galeria privada",::show)
         ui.line(page,"Fotos copiadas para armazenamento interno. Não são publicadas nem incluídas no backup JSON. Guarde os originais.",14,mutedColor)
         ui.button(page,"Data: ${photoDate.br()}") { ui.pickDate(photoDate) { if(it<=LocalDate.now()) { photoDate=it; photos() } } }
