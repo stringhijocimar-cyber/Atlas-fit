@@ -72,8 +72,8 @@ internal class InsightsScreen(private val ui: MainActivity) {
         val week=TrainingPlan.monday(LocalDate.now())
         val now=LocalDate.now()
         val sessions=ui.store.sessions().filter { it.date in week..now }
-        val strength=sessions.filter { it.workout in TrainingPlan.gym || (it.workout == Workout.PERSONAL && ui.store.items(it).any { ex -> !ex.cardio }) }.map { it.date }.distinct().size
-        val cardio=sessions.filter { it.workout in listOf(Workout.CARDIO, Workout.PESOS) || (it.workout == Workout.PERSONAL && ui.store.items(it).any { ex -> ex.cardio }) }.map { it.date }.distinct().size
+        val strength=sessions.filter(ui.store::hasStrength).map { it.date }.distinct().size
+        val cardio=sessions.filter(ui.store::hasCardio).map { it.date }.distinct().size
         val activity=ui.card(page)
         ui.line(activity,"Semana atual",19,bold=true)
         val strip=ui.row(activity)
@@ -92,7 +92,8 @@ internal class InsightsScreen(private val ui: MainActivity) {
             }
             day.addView(dot,LinearLayout.LayoutParams(ui.dp(29),ui.dp(29)))
         }
-        ui.line(activity,"Musculação: $strength/3 dias  ·  Condomínio: $cardio/2 dias",14)
+        val targets=ui.store.plannedCounts(week,7)
+        ui.line(activity,"Musculação: $strength/${targets.first} dias  ·  Cardio: $cardio/${targets.second} dias",14)
         val today=ui.store.dailyControls().firstOrNull { it.optString("date")==now.toString() }
         ui.line(activity,if(today==null) "Registro diário ainda não preenchido." else "Registro diário disponível.",13,mutedColor)
     }

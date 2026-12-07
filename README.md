@@ -58,3 +58,6 @@ Referências para os grupos musculares e as variantes: [biblioteca de exercício
 
 ## Versão 3.0
 Painel de evolução, metas intermediárias, comparação de medidas, análise local, desempenho por grupo muscular, agenda por data, galeria privada e relatório PDF. O backup JSON mescla registros sem substituir valores existentes. Fotos ficam em armazenamento interno e não integram o backup JSON. A assinatura dos APKs de teste não é garantida entre builds; exporte o backup antes de atualizar. Nenhum dado pessoal é incluído no código.
+
+## Atlas Coach 3.3.1
+Planejamento local por regras com objetivo, dias, duração, experiência, foco muscular e equipamentos; a aplicação confirmada atualiza sete dias de agenda, preservando dias com registros/rascunhos. Metas opcionais, biblioteca existente, exercícios personalizados integrados ao histórico. Seis animações articuladas 2D com pausa e velocidade; demais exercícios mantêm poses e links de vídeo. Não é IA generativa, nem modelo 3D ou aconselhamento clínico. O catálogo atual é de academia.

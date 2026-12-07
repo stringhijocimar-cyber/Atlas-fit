@@ -118,6 +118,25 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
     fun dailyControls(): List<JSONObject> = records("dailyControl").filter { it.optString("date").localDate() != null }.sortedByDescending { it.optString("date") }
     fun saveDailyControl(entry: JSONObject): Boolean = write("dailyControl", dailyControls().filterNot { it.optString("date") == entry.optString("date") } + entry)
     fun backup(): JSONObject = JSONObject().apply { prefs.all.forEach { (key, value) -> if (value is String) put(key, value) } }
+    fun hasStrength(session:Session): Boolean = session.workout in TrainingPlan.gym ||
+        (session.workout == Workout.PERSONAL && session.logs.any { log -> ExerciseGuides.exercises.any { it.name==log.name && !it.cardio } })
+    fun hasCardio(session:Session): Boolean = session.workout in listOf(Workout.CARDIO,Workout.PESOS) ||
+        (session.workout == Workout.PERSONAL && session.logs.any { log -> ExerciseGuides.exercises.any { it.name==log.name && it.cardio } })
+    fun plannedCounts(start:LocalDate,days:Int):Pair<Int,Int> {
+        var strength=0;var cardio=0
+        for(offset in 0 until days) {
+            val date=start.plusDays(offset.toLong());val workout=planned(date)
+            if(workout in TrainingPlan.gym)strength++
+            if(workout in listOf(Workout.CARDIO,Workout.PESOS))cardio++
+            if(workout==Workout.PERSONAL) {
+                val names=personalPlan(date)?.optJSONArray("items")?.objects().orEmpty().map { it.optString("name") }
+                val items=ExerciseGuides.exercises.filter { it.name in names }
+                if(items.any { !it.cardio })strength++
+                if(items.any { it.cardio })cardio++
+            }
+        }
+        return strength to cardio
+    }
     fun personalPlan(date: LocalDate): JSONObject? = objectPref("personalPlans").optJSONObject(date.toString())
     fun items(slot: Session): List<Exercise> {
         if (slot.workout != Workout.PERSONAL) return slot.workout.items(slot.full)

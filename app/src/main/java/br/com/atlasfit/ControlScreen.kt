@@ -46,24 +46,25 @@ internal class ControlScreen(private val ui: MainActivity) {
         val daily = ui.store.dailyControls().filter { it.optString("date").localDate()?.let { d -> d in week..end } == true }
         val panel = ui.card(page)
         ui.line(panel,"Consistência semanal · ${week.br()}",19,bold=true)
-        val strength = sessions.filter { it.workout in TrainingPlan.gym || (it.workout == Workout.PERSONAL && ui.store.items(it).any { ex -> !ex.cardio }) }.map { it.date }.distinct().size
-        val cardio = sessions.filter { it.workout in listOf(Workout.CARDIO, Workout.PESOS) || (it.workout == Workout.PERSONAL && ui.store.items(it).any { ex -> ex.cardio }) }.map { it.date }.distinct().size
+        val strength = sessions.filter(ui.store::hasStrength).map { it.date }.distinct().size
+        val cardio = sessions.filter(ui.store::hasCardio).map { it.date }.distinct().size
         val counts = mutableListOf<Pair<Int,Int>>()
         val elapsed = mutableListOf<Pair<Int,Int>>()
         val days = end.dayOfWeek.value
-        val planned = (0 until days).map { ui.store.planned(week.plusDays(it.toLong())) }
+        val weekTargets = ui.store.plannedCounts(week,7)
+        val dueTargets = ui.store.plannedCounts(week,days)
         fun progress(label:String, current:Int, goal:Int, due:Int = goal) {
             ui.line(panel,"$label · $current/$goal",15)
-            counts.add(current.coerceAtMost(goal) to goal)
+            if (goal > 0) counts.add(current.coerceAtMost(goal) to goal)
             if (due > 0) elapsed.add(current.coerceAtMost(due) to due)
         }
-        progress("Musculação (dias)",strength,3,(0 until days).count { offset -> val date=week.plusDays(offset.toLong()); val p=ui.store.planned(date); p in TrainingPlan.gym || (p==Workout.PERSONAL && ui.store.items(Session(date,Workout.PERSONAL,true)).any { !it.cardio }) })
-        progress("Cardio/condomínio (dias)",cardio,2,planned.count { it == Workout.CARDIO || it == Workout.PESOS })
+        progress("Musculação (dias)",strength,weekTargets.first,dueTargets.first)
+        progress("Cardio/condomínio (dias)",cardio,weekTargets.second,dueTargets.second)
         for ((key,label) in listOf("protein" to "Proteína","fiber" to "Fibras","water" to "Água","sleep" to "Sono")) {
             val target = goals.number(key) ?: continue
             progress(label,daily.count { (it.number(key) ?: -1.0) >= target },7,days)
         }
-        val percent = (counts.map { it.first.toDouble()/it.second }.average()*100).toInt()
+        val percent = if(counts.isEmpty()) 0 else (counts.map { it.first.toDouble()/it.second }.average()*100).toInt()
         ui.line(panel,"$percent% da meta semanal registrada",23,accentColor,bold=true)
         if (elapsed.isNotEmpty()) ui.line(panel,"Até hoje: ${(elapsed.map { it.first.toDouble()/it.second }.average()*100).toInt()}% do previsto",17,accentColor)
         ui.line(panel,"Dias sem registros não contam como concluídos. Meta proposta: 85% de aderência.",13,mutedColor)
