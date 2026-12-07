@@ -90,6 +90,19 @@ class AtlasFitTest {
         }
     }
 
+    @Test fun mergesBackupRowsWithoutOverwritingExistingValues() {
+        val a = JSONObject("""{"date":"2026-12-01","weight":82.6}""")
+        val b = JSONObject("""{"date":"2026-12-01","weight":90,"waist":85}""")
+        val c = JSONObject("""{"date":"2026-12-02","weight":82.5}""")
+        val (rows,count) = mergeRecords("dailyControl",listOf(a),listOf(b,c,b))
+        assertEquals(2,count)
+        assertEquals(2,rows.size)
+        assertEquals(82.6,rows.first().number("weight"))
+        assertEquals(85.0,rows.first().number("waist"))
+        assertEquals(0,mergeRecords("dailyControl",rows,listOf(b,c)).second)
+        assertTrue(a.isNull("waist"))
+    }
+
     private fun preferences(data: MutableMap<String, String>): SharedPreferences {
         fun editor(): SharedPreferences.Editor = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)

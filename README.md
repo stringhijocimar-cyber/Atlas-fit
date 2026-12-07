@@ -54,3 +54,7 @@ A biblioteca e o modo treino usam ilustrações 3D geradas para o Atlas Fit. A g
 Os vídeos são links externos. A seleção prioriza Leandro Twin quando a demonstração corresponde à variante da ficha. Os créditos aparecem junto a cada link.
 
 Referências para os grupos musculares e as variantes: [biblioteca de exercícios da ACE](https://www.acefitness.org/resources/everyone/exercise-library/), [biblioteca de exercícios da NASM](https://www.nasm.org/workout-exercise-guidance) e [estudo de ativação muscular em ângulos de supino](https://pmc.ncbi.nlm.nih.gov/articles/PMC7579505/).
+
+
+## Versão 3.0
+Painel de evolução, metas intermediárias, comparação de medidas, análise local, desempenho por grupo muscular, agenda por data, galeria privada e relatório PDF. O backup JSON mescla registros sem substituir valores existentes. Fotos ficam em armazenamento interno e não integram o backup JSON. A assinatura dos APKs de teste não é garantida entre builds; exporte o backup antes de atualizar. Nenhum dado pessoal é incluído no código.

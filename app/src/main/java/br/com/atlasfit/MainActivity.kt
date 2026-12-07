@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     internal val store by lazy { TrainingStore(getSharedPreferences("atlas_fit", MODE_PRIVATE)) }
     private val bio by lazy { BioScreen(this) }
     private val control by lazy { ControlScreen(this) }
+    private val insights by lazy { InsightsScreen(this) }
     private val training by lazy { ExerciseScreens(this) }
     private lateinit var content: LinearLayout
     private var back: (() -> Unit)? = null
@@ -61,6 +62,7 @@ class MainActivity : Activity() {
             "report" -> report()
             "bio" -> bio.show()
             "control", "dailyControl" -> control.show()
+            "insights", "photos" -> insights.show()
             else -> home()
         }
     }
@@ -112,7 +114,7 @@ class MainActivity : Activity() {
             "workout", "exercise" -> "home"
             "guide" -> "library"
             "session" -> "report"
-            "bioForm", "control", "dailyControl" -> "bio"
+            "bioForm", "control", "dailyControl", "insights", "photos" -> "bio"
             else -> page
         }
         val tabs = listOf(
@@ -160,8 +162,9 @@ class MainActivity : Activity() {
 
     private fun home() {
         val page = screen("home", "Seu treino", null)
+        insights.homeSummary(page)
         val date = LocalDate.now()
-        val today = TrainingPlan.planned(date)
+        val today = store.planned(date)
         val complete = TrainingPlan.complete(date)
         val heroPlan = today ?: complete
         val full = heroPlan == complete
@@ -230,7 +233,7 @@ class MainActivity : Activity() {
         val sessions = store.sessions().groupBy(Session::date)
         repeat(7) { offset ->
             val date = start.plusDays(offset.toLong())
-            val plan = TrainingPlan.planned(date)
+            val plan = store.planned(date)
             val item = card(page)
             val day = date.format(DateTimeFormatter.ofPattern("EEEE", ptBr))
                 .replaceFirstChar { it.titlecase(ptBr) }
@@ -239,6 +242,7 @@ class MainActivity : Activity() {
             val logged = sessions[date].orEmpty()
             if (logged.isNotEmpty()) line(item, logged.joinToString(" · ") { it.workout.title(it.full) } +
                 " ✓", 14, mutedColor)
+            button(item, "Reagendar este dia") { insights.choosePlan(date) { calendar() } }
             if (plan != null) button(item, if (date > today) "Ver ficha" else "Abrir ficha") {
                 workout(plan, plan == full, date, ::calendar)
             }
@@ -468,7 +472,7 @@ class MainActivity : Activity() {
         if (requestCode == BioScreen.IMPORT_REQUEST && resultCode == RESULT_OK) {
             data?.data?.let(bio::importFile)
         } else if (resultCode == RESULT_OK) {
-            data?.data?.let { control.document(requestCode, it) }
+            data?.data?.let { if (requestCode in 80..89) insights.document(requestCode, it) else control.document(requestCode, it) }
         }
     }
 }

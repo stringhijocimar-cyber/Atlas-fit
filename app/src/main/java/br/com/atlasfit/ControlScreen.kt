@@ -10,6 +10,7 @@ import java.time.LocalDate
 internal class ControlScreen(private val ui: MainActivity) {
     private data class Field(val key: String, val label: String, val max: Double)
     private val habitFields = listOf(
+        Field("calories", "Energia alimentar (kcal)", 15000.0), Field("carbs", "Carboidratos (g)", 1500.0), Field("fats", "Gorduras (g)", 600.0),
         Field("protein", "Proteína (g)", 500.0), Field("fiber", "Fibras (g)", 150.0),
         Field("water", "Água (L)", 12.0), Field("sleep", "Sono (h)", 24.0),
         Field("weight", "Peso (kg)", 400.0), Field("waist", "Cintura (cm)", 300.0),
@@ -17,7 +18,7 @@ internal class ControlScreen(private val ui: MainActivity) {
         Field("pulse", "Pulso em repouso (bpm)", 250.0), Field("systolic", "Pressão sistólica (mmHg)", 300.0),
         Field("diastolic", "Pressão diastólica (mmHg)", 200.0), Field("energy", "Energia (0–10)", 10.0),
         Field("mood", "Humor (0–10)", 10.0), Field("libido", "Libido (0–10)", 10.0),
-        Field("hunger", "Fome (0–10)", 10.0), Field("constipation", "Constipação (0–10)", 10.0)
+        Field("hunger", "Fome (0–10)", 10.0), Field("palpitations", "Palpitações (0–10)", 10.0), Field("constipation", "Constipação (0–10)", 10.0)
     )
     fun show() {
         val page = ui.screen("control", "Projeto corporal")
@@ -47,18 +48,23 @@ internal class ControlScreen(private val ui: MainActivity) {
         val strength = sessions.filter { it.workout in TrainingPlan.gym }.map { it.date }.distinct().size
         val cardio = sessions.filter { it.workout in listOf(Workout.CARDIO, Workout.PESOS) }.map { it.date }.distinct().size
         val counts = mutableListOf<Pair<Int,Int>>()
-        fun progress(label:String, current:Int, goal:Int) {
+        val elapsed = mutableListOf<Pair<Int,Int>>()
+        val days = end.dayOfWeek.value
+        val planned = (0 until days).map { ui.store.planned(week.plusDays(it.toLong())) }
+        fun progress(label:String, current:Int, goal:Int, due:Int = goal) {
             ui.line(panel,"$label · $current/$goal",15)
             counts.add(current.coerceAtMost(goal) to goal)
+            if (due > 0) elapsed.add(current.coerceAtMost(due) to due)
         }
-        progress("Musculação (dias)",strength,3)
-        progress("Cardio/condomínio (dias)",cardio,2)
+        progress("Musculação (dias)",strength,3,planned.count { it in TrainingPlan.gym })
+        progress("Cardio/condomínio (dias)",cardio,2,planned.count { it == Workout.CARDIO || it == Workout.PESOS })
         for ((key,label) in listOf("protein" to "Proteína","fiber" to "Fibras","water" to "Água","sleep" to "Sono")) {
             val target = goals.number(key) ?: continue
-            progress(label,daily.count { (it.number(key) ?: -1.0) >= target },7)
+            progress(label,daily.count { (it.number(key) ?: -1.0) >= target },7,days)
         }
         val percent = (counts.map { it.first.toDouble()/it.second }.average()*100).toInt()
         ui.line(panel,"$percent% da meta semanal registrada",23,accentColor,bold=true)
+        if (elapsed.isNotEmpty()) ui.line(panel,"Até hoje: ${(elapsed.map { it.first.toDouble()/it.second }.average()*100).toInt()}% do previsto",17,accentColor)
         ui.line(panel,"Dias sem registros não contam como concluídos. Meta proposta: 85% de aderência.",13,mutedColor)
         ui.button(page,"Registrar dia",primary=true) { dailyForm(LocalDate.now()) }
         ui.section(page,"Prioridade: peitoral e força")
@@ -74,6 +80,7 @@ internal class ControlScreen(private val ui: MainActivity) {
             val card = ui.card(page)
             ui.line(card,date.br(),17,accentColor,bold=true)
             habitFields.forEach { f -> item.number(f.key)?.let { ui.line(card,"${f.label}: ${it.br()}",14) } }
+            item.optString("medication").takeIf { it.isNotBlank() }?.let { ui.line(card,"Medicação relatada: $it · ${item.optString("medicationTime")}",14,mutedColor) }
             item.optString("notes").takeIf { it.isNotBlank() }?.let { ui.line(card,it,14,mutedColor) }
             ui.button(card,"Editar dia") { dailyForm(date) }
         }
@@ -81,8 +88,8 @@ internal class ControlScreen(private val ui: MainActivity) {
         ui.line(page,"Palpitações ou constipação persistente: procure avaliação médica antes de nova aplicação de substância experimental e antes de intensificar os treinos. Dor no peito, falta de ar importante, desmaio, dor abdominal intensa ou vômitos persistentes: atendimento imediato.",14,mutedColor)
         ui.line(page,"O aplicativo não prescreve medicamentos, doses ou metas clínicas. Orientação informativa.",13,mutedColor)
         ui.button(page,"Exportar backup privado") { pick(EXPORT,true) }
-        ui.button(page,"Restaurar chaves ausentes do backup") { pick(RESTORE,false) }
-        ui.line(page,"A restauração não sobrescreve chaves existentes. Para migração integral, importe em uma instalação sem registros. Guarde o arquivo em local privado.",13,mutedColor)
+        ui.button(page,"Mesclar registros do backup") { pick(RESTORE,false) }
+        ui.line(page,"A restauração mantém os valores existentes em conflitos, recupera registros e campos ausentes. Fotos não fazem parte do JSON. Guarde o arquivo em local privado.",13,mutedColor)
     }
     private fun rounded(v:Double) = (kotlin.math.round(v*10)/10).br()
     private fun editGoals() {
@@ -106,7 +113,9 @@ internal class ControlScreen(private val ui: MainActivity) {
         ui.button(page,"Data · ${initial.br()}") { ui.pickDate(initial) { if (it <= LocalDate.now()) dailyForm(it) else ui.message("Data futura") } }
         val previous = ui.store.dailyControls().firstOrNull { it.optString("date") == initial.toString() }
         val fields = habitFields.associateWith { f -> ui.field(page,f.label,previous?.number(f.key)?.br().orEmpty()) }
-        val notes = ui.field(page,"Sintomas, medicações relatadas ou observações",previous?.optString("notes").orEmpty(),numeric=false)
+        val medication = ui.field(page,"Medicação relatada (nome e dose já utilizada)",previous?.optString("medication").orEmpty(),numeric=false)
+        val medicationTime = ui.field(page,"Horário da utilização (opcional)",previous?.optString("medicationTime").orEmpty(),numeric=false)
+        val notes = ui.field(page,"Sintomas ou observações",previous?.optString("notes").orEmpty(),numeric=false)
         ui.button(page,"Salvar dia",primary=true) {
             val obj = JSONObject().put("date",initial.toString())
             for ((f,field) in fields) {
@@ -115,6 +124,8 @@ internal class ControlScreen(private val ui: MainActivity) {
                 if (value == null || value < 0 || value > f.max) { field.error = "Valor inválido"; return@button }
                 obj.put(f.key,value)
             }
+            obj.put("medication",medication.text.toString().take(500))
+            obj.put("medicationTime",medicationTime.text.toString().take(100))
             obj.put("notes",notes.text.toString().take(2000))
             if (ui.store.saveDailyControl(obj)) show() else ui.message("Falha ao salvar")
         }
@@ -145,17 +156,17 @@ internal class ControlScreen(private val ui: MainActivity) {
                 }
                 val obj = JSONObject(raw); require(obj.optString("format") == "atlas-fit-backup-v1"); obj.getJSONObject("data")
             }.getOrElse { ui.message("Backup inválido"); return }
-            AlertDialog.Builder(ui).setTitle("Restaurar backup?").setMessage("Somente chaves ausentes serão importadas. Registros existentes não serão sobrescritos.")
+            AlertDialog.Builder(ui).setTitle("Restaurar backup?").setMessage("Registros e campos ausentes serão recuperados. Valores existentes têm prioridade em conflitos.")
                 .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar") { _,_ ->
                     val n = ui.store.restoreMissing(data)
-                    ui.message(if (n == null) "Falha ao restaurar" else "$n chaves restauradas"); show()
+                    ui.message(if (n == null) "Falha ao restaurar" else "$n registros ou campos recuperados"); show()
                 }.show()
         }
     }
     companion object {
         private const val EXPORT = 71
         private const val RESTORE = 72
-        private val goalFields = listOf(Field("lean","Massa magra desejada (kg)",250.0),Field("fat","Gordura desejada (%)",99.0),Field("protein","Proteína de referência (g)",500.0),Field("fiber","Fibras de referência (g)",150.0),Field("water","Água de referência (L)",12.0),Field("sleep","Sono de referência (h)",24.0))
+        private val goalFields = listOf(Field("stage1","Etapa 1 · gordura (%)",99.0),Field("stage2","Etapa 2 · gordura (%)",99.0),Field("lean","Massa magra desejada (kg)",250.0),Field("fat","Gordura desejada (%)",99.0),Field("protein","Proteína de referência (g)",500.0),Field("fiber","Fibras de referência (g)",150.0),Field("water","Água de referência (L)",12.0),Field("sleep","Sono de referência (h)",24.0))
         fun validGoals(obj:JSONObject):Boolean = obj.keys().asSequence().all { key ->
             val field = goalFields.find { it.key == key } ?: return@all false
             val value = obj.number(key) ?: return@all false

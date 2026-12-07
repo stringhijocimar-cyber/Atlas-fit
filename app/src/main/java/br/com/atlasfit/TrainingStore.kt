@@ -118,11 +118,40 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
     fun dailyControls(): List<JSONObject> = records("dailyControl").filter { it.optString("date").localDate() != null }.sortedByDescending { it.optString("date") }
     fun saveDailyControl(entry: JSONObject): Boolean = write("dailyControl", dailyControls().filterNot { it.optString("date") == entry.optString("date") } + entry)
     fun backup(): JSONObject = JSONObject().apply { prefs.all.forEach { (key, value) -> if (value is String) put(key, value) } }
+    fun planned(date: LocalDate): Workout? {
+        val override = objectPref("scheduleOverrides").optString(date.toString())
+        return if (override == "REST") null else Workout.entries.find { it.name == override } ?: TrainingPlan.planned(date)
+    }
+    fun setPlan(date: LocalDate, value: String): Boolean {
+        val obj = objectPref("scheduleOverrides")
+        if (value == "DEFAULT") obj.remove(date.toString()) else obj.put(date.toString(), value)
+        return prefs.edit().putString("scheduleOverrides", obj.toString()).commit()
+    }
+    fun objectPref(key: String): JSONObject = runCatching { JSONObject(prefs.getString(key, "{}") ?: "{}") }.getOrDefault(JSONObject())
     fun restoreMissing(backup: JSONObject): Int? {
         val editor = prefs.edit()
         var count = 0
+        val arrays = setOf("sessions", "bio", "dailyControl")
+        val objects = setOf("controlGoals", "scheduleOverrides")
         for (key in backup.keys()) {
-            if (!prefs.contains(key) && backup.opt(key) is String) { editor.putString(key, backup.getString(key)); count++ }
+            val incoming = backup.opt(key) as? String ?: continue
+            if (key !in arrays && key !in objects && key !in setOf("last","weight","waist") &&
+                !key.startsWith("draft:") && !key.matches(Regex("[ABC]-.*"))) continue
+            if (key in arrays) {
+                val newRows = runCatching { JSONArray(incoming).objects() }.getOrElse { return null }
+                val oldRaw = prefs.getString(key, "[]") ?: "[]"
+                val oldRows = runCatching { JSONArray(oldRaw).objects() }.getOrElse { return null }
+                val (merged, added) = mergeRecords(key, oldRows, newRows)
+                if (added > 0) { editor.putString(key, JSONArray(merged).toString()); count += added }
+            } else if (key in objects) {
+                val obj = runCatching { JSONObject(incoming) }.getOrElse { return null }
+                val old = objectPref(key)
+                var added = 0
+                for (field in obj.keys()) if (!old.has(field)) { old.put(field,obj.get(field)); added++ }
+                if (added > 0) { editor.putString(key,old.toString()); count += added }
+            } else if (prefs.getString(key,null) == null) {
+                editor.putString(key,incoming); count++
+            }
         }
         return if (editor.commit()) count else null
     }
@@ -142,3 +171,36 @@ internal fun JSONArray.objects(): List<JSONObject> =
     (0 until length()).mapNotNull(::optJSONObject)
 
 internal fun JSONObject.number(key: String): Double? = optDouble(key).takeIf(Double::isFinite)
+
+/** Existing values win conflicts; missing rows and missing fields are recovered. */
+internal fun mergeRecords(key: String, current: List<JSONObject>, incoming: List<JSONObject>): Pair<List<JSONObject>, Int> {
+    fun identity(row: JSONObject): String? {
+        val date = row.optString("date").localDate() ?: return null
+        return when (key) {
+            "sessions" -> {
+                val sheet = row.optString("sheet")
+                if (Workout.entries.none { it.name == sheet }) null else "$date|$sheet|${row.optBoolean("full")}"
+            }
+            "bio" -> "$date|${row.optString("source").trim().lowercase(java.util.Locale.ROOT)}"
+            "dailyControl" -> date.toString()
+            else -> null
+        }
+    }
+    val rows = current.map { JSONObject(it.toString()) }.toMutableList()
+    var changes = 0
+    for (entry in incoming) {
+        val id = identity(entry) ?: continue
+        val match = rows.indexOfFirst { identity(it) == id }
+        if (match < 0) { rows.add(JSONObject(entry.toString())); changes++; continue }
+        val existing = rows[match]
+        var changed = false
+        for (field in entry.keys()) {
+            if (existing.isNull(field) && !entry.isNull(field)) {
+                if (field.endsWith("Unit") && existing.has(field.removeSuffix("Unit"))) continue
+                existing.put(field,entry.get(field)); changed = true
+            }
+        }
+        if (changed) changes++
+    }
+    return rows to changes
+}
