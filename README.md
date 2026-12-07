@@ -61,3 +61,6 @@ Painel de evolução, metas intermediárias, comparação de medidas, análise l
 
 ## Atlas Coach 3.3.1
 Planejamento local por regras com objetivo, dias, duração, experiência, foco muscular e equipamentos; a aplicação confirmada atualiza sete dias de agenda, preservando dias com registros/rascunhos. Metas opcionais, biblioteca existente, exercícios personalizados integrados ao histórico. Seis animações articuladas 2D com pausa e velocidade; demais exercícios mantêm poses e links de vídeo. Não é IA generativa, nem modelo 3D ou aconselhamento clínico. O catálogo atual é de academia.
+
+### 3.3.2 — Animações anatômicas
+As seis demonstrações contínuas retornam à arte anatômica original (sem bonecos esquemáticos). A transição usa deformação de malha guiada por pontos correspondentes nas duas poses; posições intermediárias são estimadas, não filmagem ou captura 3D. Controles de pausa, reinício, velocidade e modo de poses originais. Outros exercícios mantêm as imagens originais e vídeos.

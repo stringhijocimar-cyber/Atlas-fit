@@ -39,8 +39,8 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
             muscleLegend(panel, guide)
         }
         val controls = ui.row(panel)
-        ui.button(controls, if (JointMotionView.supports(guide.id)) "▶ Movimento contínuo" else "▶ Ver fases", weighted = true, primary = true) {
-            if (JointMotionView.supports(guide.id)) continuous(exercise,guide) else movement(exercise, guide)
+        ui.button(controls, if (AnatomicalMotionView.supports(guide.id)) "▶ Animação anatômica" else "▶ Ver movimento", weighted = true, primary = true) {
+            if (AnatomicalMotionView.supports(guide.id)) continuous(exercise,guide) else movement(exercise, guide)
         }
         ExerciseGuides.apparatus(guide)?.let { apparatus ->
             ui.button(controls, "Equipamento", weighted = true) { equipment(guide, apparatus) }
@@ -60,20 +60,31 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
 
     private fun continuous(exercise:Exercise,guide:ExerciseGuide) {
         val body=dialogBody()
-        ui.line(body,"ANIMAÇÃO ARTICULADA · MODELO ILUSTRATIVO",11,accentColor,bold=true)
-        val motion=JointMotionView(ui,guide.id)
-        body.addView(motion,LinearLayout.LayoutParams(-1,ui.dp(300)))
-        val caption=ui.line(body,"Ciclo contínuo · ritmo didático",13,mutedColor)
+        ui.line(body,"MODELO ANATÔMICO ORIGINAL",11,accentColor,bold=true)
+        val motion=AnatomicalMotionView(ui,guide)
+        body.addView(motion,LinearLayout.LayoutParams(-1,ui.dp(320)))
+        val caption=ui.line(body,"Movimento ilustrativo · transição entre poses",13,mutedColor)
         val row=ui.row(body)
         var playing=true
         var slow=false
+        var original=false
         lateinit var toggle:Button
-        toggle=ui.button(row,"Pausar",weighted=true,primary=true) { playing=!playing; motion.playing=playing; toggle.text=if(playing)"Pausar" else "Reproduzir" }
+        fun play(value:Boolean) { playing=value; motion.playing=value;toggle.text=if(value)"Pausar" else "Reproduzir" }
+        toggle=ui.button(row,"Pausar",weighted=true,primary=true) { play(!playing) }
         ui.button(row,"Reiniciar",weighted=true) { motion.reset() }
+        val phases=ui.row(body)
+        ui.button(phases,"Início",weighted=true) { play(false);motion.seek(0f) }
+        ui.button(phases,"Final",weighted=true) { play(false);motion.seek(1f) }
         lateinit var speed:Button
-        speed=ui.button(body,"Velocidade: normal") { slow=!slow; motion.slow=slow;speed.text=if(slow)"Velocidade: lenta" else "Velocidade: normal";caption.text=if(slow)"Ciclo contínuo · câmera lenta" else "Ciclo contínuo · ritmo didático" }
+        speed=ui.button(body,"Velocidade: normal") { slow=!slow; motion.slow=slow;speed.text=if(slow)"Velocidade: lenta" else "Velocidade: normal" }
+        lateinit var mode:Button
+        mode=ui.button(body,"Ver apenas poses originais") {
+            original=!original;motion.originalOnly=original
+            mode.text=if(original)"Ativar transição anatômica" else "Ver apenas poses originais"
+            caption.text=if(original)"Posições originais · sem interpolação" else "Movimento ilustrativo · transição entre poses"
+        }
         muscleLegend(body,guide)
-        ui.line(body,"Demonstração esquemática, não um modelo 3D ou correção de postura. Confira o vídeo de execução.",13,mutedColor)
+        ui.line(body,"Imagens anatômicas originais com poses intermediárias estimadas; não é uma captura 3D real. Para conferir a técnica, assista ao vídeo.",13,mutedColor)
         videoButton(body,exercise)
         val dlg=dialog(exercise.name,body)
         dlg.setOnDismissListener { motion.playing=false }
@@ -89,6 +100,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         val phases = ui.row(body)
         lateinit var animationButton: Button
         var playing = true
+        var hold = FRAME_HOLD_MS
 
         fun showFrame(phase: Int) {
             art.frame = phase
@@ -98,19 +110,22 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
             override fun run() {
                 if (!playing || !art.isAttachedToWindow) return
                 showFrame(1 - art.frame)
-                art.postDelayed(this, FRAME_HOLD_MS)
+                art.postDelayed(this, hold)
             }
         }
         fun play(enabled: Boolean) {
             playing = enabled
             art.removeCallbacks(playback)
             animationButton.text = if (enabled) "Pausar" else "▶  Reproduzir"
-            if (enabled) art.postDelayed(playback, FRAME_HOLD_MS)
+            if (enabled) art.postDelayed(playback, hold)
         }
 
         ui.button(phases, "Início", weighted = true) { play(false); showFrame(0) }
         ui.button(phases, "Final", weighted = true) { play(false); showFrame(1) }
         animationButton = ui.button(phases, "Pausar", weighted = true, primary = true) { play(!playing) }
+        val speeds=ui.row(body)
+        ui.button(speeds,"Ritmo normal",weighted=true) { hold=FRAME_HOLD_MS;play(playing) }
+        ui.button(speeds,"Câmera lenta",weighted=true) { hold=1800L;play(playing) }
         muscleLegend(body, guide)
         videoButton(body, exercise)
 
