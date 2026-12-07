@@ -195,10 +195,23 @@ internal fun mergeRecords(key: String, current: List<JSONObject>, incoming: List
         val existing = rows[match]
         var changed = false
         for (field in entry.keys()) {
+            // A measurement and its unit are inseparable; keep the local unit on conflicts.
+            if (field.endsWith("Unit")) continue
             if (existing.isNull(field) && !entry.isNull(field)) {
-                if (field.endsWith("Unit") && existing.has(field.removeSuffix("Unit"))) continue
-                existing.put(field,entry.get(field)); changed = true
+                existing.put(field,entry.get(field))
+                if (key == "bio") {
+                    val unitKey = field + "Unit"
+                    if (!entry.isNull(unitKey)) existing.put(unitKey,entry.get(unitKey))
+                    else existing.remove(unitKey)
+                }
+                changed = true
             }
+        }
+        // Legacy attendance may have no exercise details; restore them only if local details are empty.
+        if (key == "sessions" && (existing.optJSONArray("logs")?.length() ?: 0) == 0 &&
+            (entry.optJSONArray("logs")?.length() ?: 0) > 0) {
+            existing.put("logs",entry.getJSONArray("logs"))
+            changed = true
         }
         if (changed) changes++
     }

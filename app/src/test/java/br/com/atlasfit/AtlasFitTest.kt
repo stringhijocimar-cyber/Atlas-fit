@@ -103,6 +103,16 @@ class AtlasFitTest {
         assertTrue(a.isNull("waist"))
     }
 
+    @Test fun restoresMeasurementTogetherWithItsUnitAndKeepsLocalConflict() {
+        val current = JSONObject("""{"date":"2026-12-01","source":"Balança","water":55}""")
+        val incoming = JSONObject("""{"date":"2026-12-01","source":"Balança","water":45,"waterUnit":"kg","muscle":61.5,"muscleUnit":"kg"}""")
+        val row = mergeRecords("bio",listOf(current),listOf(incoming)).first.single()
+        assertEquals(55.0,row.number("water"))
+        assertTrue(row.isNull("waterUnit"))
+        assertEquals(61.5,row.number("muscle"))
+        assertEquals("kg",row.optString("muscleUnit"))
+    }
+
     private fun preferences(data: MutableMap<String, String>): SharedPreferences {
         fun editor(): SharedPreferences.Editor = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)
