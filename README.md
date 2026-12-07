@@ -64,3 +64,6 @@ Planejamento local por regras com objetivo, dias, duração, experiência, foco 
 
 ### 3.3.2 — Animações anatômicas
 As seis demonstrações contínuas retornam à arte anatômica original (sem bonecos esquemáticos). A transição usa deformação de malha guiada por pontos correspondentes nas duas poses; posições intermediárias são estimadas, não filmagem ou captura 3D. Controles de pausa, reinício, velocidade e modo de poses originais. Outros exercícios mantêm as imagens originais e vídeos.
+
+### 3.4 — Atlas 3D
+Visualizador OpenGL ES 2.0, malha humana MakeHuman CC0 com 13.380 vértices, 26.756 triângulos, deformação por pesos de esqueleto e câmera orbitável. Primeiros exercícios: tríceps pulley, elevação frontal e agachamento. A sinalização muscular é regional aproximada e as animações são didáticas, não captura de movimento. Arte original e vídeos permanecem disponíveis. Créditos em assets/anatomy/LICENSE.txt.

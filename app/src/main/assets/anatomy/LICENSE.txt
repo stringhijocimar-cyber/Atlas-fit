@@ -1,0 +1,4 @@
+Atlas Fit human mesh is derived from MakeHuman hm08 base.obj, default.mhskel, default_weights.mhw, caucasian-male-young.target and universal-male-young-maxmuscle-averageweight.target.
+Source: https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data
+Source graphical assets: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+Copyright notices: Data Collection AB, Joel Palmius, Jonas Hauquier; original target files by Manuel Bastioni. Adaptation: triangulation, normals, body morphs, reduced skeletal weights and compact mesh encoding.
