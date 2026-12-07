@@ -118,9 +118,29 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
     fun dailyControls(): List<JSONObject> = records("dailyControl").filter { it.optString("date").localDate() != null }.sortedByDescending { it.optString("date") }
     fun saveDailyControl(entry: JSONObject): Boolean = write("dailyControl", dailyControls().filterNot { it.optString("date") == entry.optString("date") } + entry)
     fun backup(): JSONObject = JSONObject().apply { prefs.all.forEach { (key, value) -> if (value is String) put(key, value) } }
+    fun personalPlan(date: LocalDate): JSONObject? = objectPref("personalPlans").optJSONObject(date.toString())
+    fun items(slot: Session): List<Exercise> {
+        if (slot.workout != Workout.PERSONAL) return slot.workout.items(slot.full)
+        val names = personalPlan(slot.date)?.optJSONArray("items")?.objects().orEmpty().map { it.optString("name") }
+        val actual = sessions().firstOrNull(slot::sameSlot)?.logs.orEmpty().map { it.name }
+        return (names + actual).distinct().mapNotNull { name -> ExerciseGuides.exercises.find { it.name == name } }
+    }
+    fun personalPrescription(date: LocalDate, name: String): String? = personalPlan(date)?.optJSONArray("items")?.objects()?.firstOrNull { it.optString("name") == name }?.optString("prescription")
+    fun savePersonalWeek(start: LocalDate, plans: List<PersonalDay>, profile: JSONObject): Int? {
+        val snapshots = objectPref("personalPlans"); val agenda = objectPref("scheduleOverrides")
+        var count = 0
+        for (offset in 0..6) {
+            val date = start.plusDays(offset.toLong()); val key = date.toString()
+            if (date < LocalDate.now() || sessions().any { it.date == date } || Workout.entries.any { w -> listOf(true,false).any { full -> draft(Session(date,w,full)) != null } }) continue
+            val plan = plans.firstOrNull { it.offset == offset }
+            if (plan == null) agenda.put(key,"REST") else { snapshots.put(key,plan.json()); agenda.put(key,"PERSONAL") }
+            count++
+        }
+        return if(prefs.edit().putString("personalPlans",snapshots.toString()).putString("scheduleOverrides",agenda.toString()).putString("personalProfile",profile.toString()).commit()) count else null
+    }
     fun planned(date: LocalDate): Workout? {
         val override = objectPref("scheduleOverrides").optString(date.toString())
-        return if (override == "REST") null else Workout.entries.find { it.name == override } ?: TrainingPlan.planned(date)
+        return if (override == "REST") null else if (override == "PERSONAL" && personalPlan(date) == null) null else Workout.entries.find { it.name == override } ?: TrainingPlan.planned(date)
     }
     fun setPlan(date: LocalDate, value: String): Boolean {
         val obj = objectPref("scheduleOverrides")
@@ -132,7 +152,7 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
         val editor = prefs.edit()
         var count = 0
         val arrays = setOf("sessions", "bio", "dailyControl")
-        val objects = setOf("controlGoals", "scheduleOverrides")
+        val objects = setOf("controlGoals", "scheduleOverrides", "personalPlans", "personalProfile")
         for (key in backup.keys()) {
             val incoming = backup.opt(key) as? String ?: continue
             if (key !in arrays && key !in objects && key !in setOf("last","weight","waist") &&

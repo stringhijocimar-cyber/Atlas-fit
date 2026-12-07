@@ -1,0 +1,121 @@
+package br.com.atlasfit
+
+import android.app.AlertDialog
+import android.widget.ArrayAdapter
+import android.widget.LinearLayout
+import android.widget.Spinner
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+
+internal data class PersonalItem(val name:String,val prescription:String) {
+    fun json()=JSONObject().put("name",name).put("prescription",prescription)
+}
+internal data class PersonalDay(val offset:Int,val title:String,val items:List<PersonalItem>) {
+    fun json()=JSONObject().put("title",title).put("items",JSONArray(items.map { it.json() }))
+}
+internal object PersonalPlanner {
+    fun generate(goal:Int,days:Int,minutes:Int,level:Int,priority:Int,equipment:Int):List<PersonalDay> {
+        require(days in 2..5 && minutes in 20..60)
+        val a=Workout.A.exercises; val b=Workout.B.exercises; val c=Workout.C.exercises
+        val chest=if(equipment==1) a[1] else a[2]
+        val legs=if(equipment==1) b[2] else b[1]
+        val pull=c[0]; val row=c[1]; val ham=b[3]; val shoulders=a[4]; val arms=c[7]
+        val press=a[1]; val cardio=Workout.CARDIO.exercises[0]
+        val upper=listOf(chest,row,shoulders,pull,arms,a[6],a[0])
+        val lower=listOf(legs,ham,b[0],b[6],b[4])
+        val full1=listOf(chest,legs,row,ham,shoulders,pull)
+        val full2=listOf(pull,legs,press,ham,shoulders,arms)
+        val full3=listOf(press,b[2],row,ham,a[0],b[6])
+        val templates=when(days) {
+            2->listOf(0 to full1,3 to full2)
+            3->listOf(0 to full1,2 to full2,4 to full3)
+            4->listOf(0 to upper,1 to lower,3 to upper,5 to lower)
+            else->listOf(0 to upper,1 to lower,2 to listOf(cardio),3 to upper,5 to lower)
+        }
+        val sets=if(level==0 || minutes==20)2 else 3
+        val reps=if(goal==2 && level>0) "6–10" else if(goal==3) "10–15" else "8–12"
+        val capacity=(minutes/(sets*3+1)).coerceIn(3,7)
+        return templates.map { (offset,raw) ->
+            val ordered=raw.toMutableList()
+            val focus=when(priority){1->chest;2->pull;3->legs;4->shoulders;else->null}
+            // Reorder a movement already in this day's split, without adding volume or changing the split.
+            if(focus!=null && ordered.remove(focus))ordered.add(0,focus)
+            val selected=ordered.take(capacity).toMutableList()
+            if(goal in listOf(0,3) && minutes>=45 && selected.none { it.cardio } && selected.size>=4) {
+                selected.removeAt(selected.lastIndex);selected.add(cardio)
+            }
+            val items=selected.map { ex -> PersonalItem(ex.name,if(ex.cardio) "${if(raw.size==1)minutes else 10} min em ritmo confortável" else "$sets séries de $reps · técnica controlada · descanso 90–120 s") }
+            PersonalDay(offset,if(raw.size==1)"Cardio leve" else if(days>=4 && raw==upper)"Tronco" else if(days>=4)"Pernas" else "Corpo inteiro",items)
+        }
+    }
+}
+internal class PersonalPlannerScreen(private val ui:MainActivity) {
+    private val goals=listOf("Recomposição / definição","Hipertrofia","Força","Condicionamento")
+    private val priorities=listOf("Equilibrado","Peitoral","Costas","Pernas","Ombros")
+    private fun select(parent:LinearLayout,label:String,values:List<String>,selected:Int=0):Spinner {
+        ui.line(parent,label,14,mutedColor,bold=true)
+        return Spinner(ui).apply {
+            adapter=ArrayAdapter(ui,android.R.layout.simple_spinner_dropdown_item,values)
+            background=ui.surface(panelColor,12,outlineColor)
+            setPadding(ui.dp(10),0,ui.dp(10),0);setSelection(selected.coerceIn(0,values.lastIndex))
+            parent.addView(this,LinearLayout.LayoutParams(-1,ui.dp(52)).apply { bottomMargin=ui.dp(8) })
+        }
+    }
+    fun show() {
+        val page=ui.screen("planner","Atlas Coach")
+        ui.line(page,"Planejamento personalizado por regras locais. Não é IA generativa nem avaliação clínica. As fichas A/B/C originais permanecem disponíveis.",14,mutedColor)
+        val old=ui.store.objectPref("personalProfile")
+        val form=ui.card(page)
+        val goal=select(form,"Qual é seu objetivo?",goals,old.optInt("goal"))
+        val days=select(form,"Dias disponíveis por semana",listOf("2","3","4","5"),old.optInt("days",3)-2)
+        val mins=select(form,"Tempo por sessão",listOf("20 min","30 min","45 min","60 min"),old.optInt("minutesIndex",1))
+        val level=select(form,"Experiência",listOf("Iniciante / retorno","Intermediário","Experiente"),old.optInt("level"))
+        val priority=select(form,"Grupo prioritário",priorities,old.optInt("priority"))
+        val equip=select(form,"Equipamentos disponíveis",listOf("Academia completa","Academia com máquinas e polias"),old.optInt("equipment"))
+        ui.line(form,"O catálogo atual exige academia. Não gera ficha doméstica quando faltam equipamentos.",12,mutedColor)
+        val goalsNow=ui.store.controlGoals()
+        val fat=ui.field(form,"Meta opcional de gordura (%)",goalsNow.number("fat")?.br().orEmpty())
+        val lean=ui.field(form,"Meta opcional de massa magra (kg)",goalsNow.number("lean")?.br().orEmpty())
+        ui.line(form,"Metas estéticas não são obrigatórias; devem ser individualizadas. Não treine com sintomas que exigem avaliação médica.",13,mutedColor)
+        val ready=android.widget.CheckBox(ui).apply { text="Estou apto a treinar, sem sintomas agudos ou restrição médica não avaliada."; setTextColor(android.graphics.Color.WHITE);form.addView(this) }
+        var start=LocalDate.now()
+        lateinit var startButton:android.widget.Button
+        startButton=ui.button(form,"Começar em ${start.br()}") { ui.pickDate(start) { if(it>=LocalDate.now()) { start=it;startButton.text="Começar em ${start.br()}" } else ui.message("Escolha hoje ou data futura") } }
+        ui.button(form,"Gerar proposta",primary=true) {
+            if(!ready.isChecked) { ui.message("Avalie sua aptidão e sintomas antes de planejar.");return@button }
+            val obj=JSONObject(goalsNow.toString())
+            for((key,field) in listOf("fat" to fat,"lean" to lean)) {
+                if(field.text.isBlank())continue
+                val value=field.text.toString().decimal()
+                if(value==null || value<=0 || value>if(key=="fat")99.0 else 250.0) { field.error="Valor inválido";return@button }
+                obj.put(key,value)
+            }
+            val profile=JSONObject().put("goal",goal.selectedItemPosition).put("days",days.selectedItemPosition+2)
+                .put("minutesIndex",mins.selectedItemPosition).put("level",level.selectedItemPosition).put("priority",priority.selectedItemPosition).put("equipment",equip.selectedItemPosition)
+            val plan=PersonalPlanner.generate(goal.selectedItemPosition,days.selectedItemPosition+2,listOf(20,30,45,60)[mins.selectedItemPosition],level.selectedItemPosition,priority.selectedItemPosition,equip.selectedItemPosition)
+            preview(start,plan,profile,obj)
+        }
+    }
+    private fun preview(start:LocalDate,plan:List<PersonalDay>,profile:JSONObject,goals:JSONObject) {
+        val page=ui.screen("planner","Seu plano",::show)
+        ui.line(page,"${this.goals[profile.optInt("goal")]} · ${plan.size} dias · foco: ${priorities[profile.optInt("priority")]}",16,accentColor,bold=true)
+        ui.line(page,"Comece com cargas confortáveis e 2–3 repetições em reserva. Faça aquecimento e ajuste a amplitude. Prioridade reorganiza a ordem dos exercícios, sem sobrecarregar o grupo.",14,mutedColor)
+        for(day in plan) {
+            val panel=ui.card(page)
+            ui.line(panel,"${start.plusDays(day.offset.toLong()).br()} · ${day.title}",18,bold=true)
+            day.items.forEach { item ->
+                ui.line(panel,item.name,15,bold=true);ui.line(panel,item.prescription,12,mutedColor)
+            }
+        }
+        ui.line(page,"Ao aplicar, a agenda dos próximos sete dias a partir da data escolhida será substituída, exceto dias com treinos salvos ou em andamento. O treino personalizado pode ser aberto na Agenda.",13,mutedColor)
+        ui.button(page,"Aplicar à agenda",primary=true) {
+            AlertDialog.Builder(ui).setTitle("Aplicar plano de sete dias?").setMessage("Preservaremos as fichas originais e os dias com registros ou rascunhos. Os dias restantes serão reprogramados.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar") { _,_->
+                    val count=ui.store.savePersonalWeek(start,plan,profile)
+                    if(count==null)ui.message("Falha ao salvar") else { val ok=ui.store.saveControlGoals(goals);ui.message("$count dias atualizados.${if(!ok) " Falha ao salvar metas." else ""}");show() }
+                }.show()
+        }
+        ui.button(page,"Alterar preferências",action=::show)
+    }
+}

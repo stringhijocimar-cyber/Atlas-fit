@@ -78,7 +78,8 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         val page = ui.screen("workout", plan.title(slot.full), returnTo)
         val saved = ui.store.sessions().find(slot::sameSlot)
         val draft = ui.store.draft(slot)
-        val items = plan.items(slot.full)
+        val items = ui.store.items(slot)
+        if (items.isEmpty()) { ui.line(page,"Nenhum exercício disponível nesta ficha.",15,mutedColor); return }
         val enabled = slot.date <= LocalDate.now()
         fun begin(): WorkoutDraft {
             if (draft != null) return draft
@@ -131,13 +132,13 @@ internal class ExerciseScreens(private val ui: MainActivity) {
                 else -> "Iniciar treino  ›"
             }, primary = true) { open(first) }
         }
-        ui.button(summary, "Alterar data", compact = true) { ui.pickDate(slot.date) { workout(slot.copy(date = it), returnTo) } }
+        if (plan != Workout.PERSONAL) ui.button(summary, "Alterar data", compact = true) { ui.pickDate(slot.date) { workout(slot.copy(date = it), returnTo) } }
         ui.section(page, "Exercícios da ficha")
         items.forEachIndexed { index, item ->
             val old = saved?.logs?.find { it.name == item.name }
             val entry = draft?.exercises?.get(item.name)
             val log = if (entry == null) old else entry.log(item, old)
-            val status = if (log == null) "${index + 1} / ${items.size}" else "✓ ${ui.describe(log)}"
+            val status = if (log == null) ui.store.personalPrescription(slot.date,item.name)?.takeIf { plan == Workout.PERSONAL } ?: "${index + 1} / ${items.size}" else "✓ ${ui.describe(log)}"
             tile(page, item, status) { open(index) }
         }
         if (enabled && draft != null) ui.button(page, "Finalizar e salvar treino", primary = true) {
@@ -152,6 +153,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         val entry = draft.exercises.getOrPut(exercise.name) { ExerciseDraft.fromLog(old) }
         val page = ui.screen("exercise", exercise.name) { workout(slot, returnTo) }
         ui.line(page, "${slot.workout.title(slot.full)}   /   ${index + 1} de ${items.size}", 13, accentColor, bold = true)
+        if (slot.workout == Workout.PERSONAL) ui.store.personalPrescription(slot.date,exercise.name)?.let { ui.line(page,"Referência do plano: $it",14,accentColor) }
         media.overview(page, exercise, compact = true)
         val timer = ui.card(page, highlighted = true)
         val clocks = ui.row(timer)

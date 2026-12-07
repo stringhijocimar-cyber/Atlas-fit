@@ -46,7 +46,7 @@ internal class ControlScreen(private val ui: MainActivity) {
         val daily = ui.store.dailyControls().filter { it.optString("date").localDate()?.let { d -> d in week..end } == true }
         val panel = ui.card(page)
         ui.line(panel,"Consistência semanal · ${week.br()}",19,bold=true)
-        val strength = sessions.filter { it.workout in TrainingPlan.gym }.map { it.date }.distinct().size
+        val strength = sessions.filter { it.workout in TrainingPlan.gym || (it.workout == Workout.PERSONAL && ui.store.items(it).any { ex -> !ex.cardio }) }.map { it.date }.distinct().size
         val cardio = sessions.filter { it.workout in listOf(Workout.CARDIO, Workout.PESOS) }.map { it.date }.distinct().size
         val counts = mutableListOf<Pair<Int,Int>>()
         val elapsed = mutableListOf<Pair<Int,Int>>()
@@ -57,7 +57,7 @@ internal class ControlScreen(private val ui: MainActivity) {
             counts.add(current.coerceAtMost(goal) to goal)
             if (due > 0) elapsed.add(current.coerceAtMost(due) to due)
         }
-        progress("Musculação (dias)",strength,3,planned.count { it in TrainingPlan.gym })
+        progress("Musculação (dias)",strength,3,(0 until days).count { offset -> val date=week.plusDays(offset.toLong()); val p=ui.store.planned(date); p in TrainingPlan.gym || (p==Workout.PERSONAL && ui.store.items(Session(date,Workout.PERSONAL,true)).any { !it.cardio }) })
         progress("Cardio/condomínio (dias)",cardio,2,planned.count { it == Workout.CARDIO || it == Workout.PESOS })
         for ((key,label) in listOf("protein" to "Proteína","fiber" to "Fibras","water" to "Água","sleep" to "Sono")) {
             val target = goals.number(key) ?: continue

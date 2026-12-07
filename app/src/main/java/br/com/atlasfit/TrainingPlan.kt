@@ -46,7 +46,8 @@ internal enum class Workout(val title: String, val exercises: List<Exercise>, va
     PESOS("Condomínio · cardio e pesos", listOf(
         Exercise("Bicicleta", cardio = true),
         Exercise("Pesos livres", cardio = true)
-    ));
+    )),
+    PERSONAL("Treino personalizado", emptyList());
 
     fun title(full: Boolean): String = when {
         express.isEmpty() -> title

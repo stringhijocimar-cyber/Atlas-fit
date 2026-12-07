@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private val bio by lazy { BioScreen(this) }
     private val control by lazy { ControlScreen(this) }
     private val insights by lazy { InsightsScreen(this) }
+    private val planner by lazy { PersonalPlannerScreen(this) }
     private val training by lazy { ExerciseScreens(this) }
     private lateinit var content: LinearLayout
     private var back: (() -> Unit)? = null
@@ -67,6 +68,7 @@ class MainActivity : Activity() {
             "control", "dailyControl" -> control.show()
             "insights", "photos" -> insights.show()
             "home" -> home()
+            "planner" -> planner.show()
             else -> dashboard()
         }
     }
@@ -118,7 +120,7 @@ class MainActivity : Activity() {
         }
         val selected = when (page) {
             "workout", "exercise" -> "home"
-            "guide", "library", "session", "report" -> "home"
+            "guide", "library", "session", "report", "planner" -> "home"
             "bioForm" -> "bio"
             "dailyControl" -> "control"
             "insights", "photos" -> "dashboard"
@@ -194,6 +196,11 @@ class MainActivity : Activity() {
         val actions=row(hero)
         button(actions,"Treinar",weighted=true,primary=true,action=::home)
         button(actions,"Registrar dia",weighted=true,action=control::registerToday)
+        val coach=card(page,highlighted=true)
+        line(coach,"ATLAS COACH",11,accentColor,bold=true).letterSpacing=.12f
+        line(coach,"Treino feito para seu objetivo",21,bold=true)
+        line(coach,"Escolha sua meta, experiência, dias e equipamentos.",14,mutedColor)
+        button(coach,"Montar meu treino",primary=true,action=planner::show)
         insights.overview(page)
         section(page,"Explore")
         val items=listOf(
@@ -231,19 +238,20 @@ class MainActivity : Activity() {
         val today = store.planned(date)
         val complete = TrainingPlan.complete(date)
         val heroPlan = today ?: complete
-        val full = heroPlan == complete
+        val full = heroPlan == complete || heroPlan == Workout.PERSONAL
         card(page, highlighted = true).also { hero ->
             val split = row(hero).apply { gravity = Gravity.CENTER_VERTICAL }
             val intro = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             split.addView(intro, LinearLayout.LayoutParams(0, -2, 1f))
             line(intro, if (today == null) "FICHA DA SEMANA" else "PROGRAMADO PARA HOJE", 11, accentColor, bold = true).letterSpacing = .08f
             line(intro, heroPlan.title(full), 24, bold = true)
-            line(intro, "${heroPlan.items(full).size} exercícios  ·  ${date.br()}", 13, mutedColor)
-            val guide = ExerciseGuides[heroPlan.exercises.first()]
-            split.addView(ExerciseArt.phase(this, guide, end = true), LinearLayout.LayoutParams(dp(106), dp(106)))
+            val items=store.items(Session(date,heroPlan,full))
+            line(intro, "${items.size} exercícios  ·  ${date.br()}", 13, mutedColor)
+            items.firstOrNull()?.let { exercise -> split.addView(ExerciseArt.phase(this, ExerciseGuides[exercise], end = true), LinearLayout.LayoutParams(dp(106), dp(106))) }
             button(hero, "Abrir ficha  ›", primary = true) { workout(heroPlan, full, date) }
         }
-        button(page, "Projeto corporal · metas e consistência", primary = true, action = control::show)
+        button(page, "Atlas Coach · montar treino", primary = true, action = planner::show)
+        button(page, "Projeto corporal · metas e consistência", action = control::show)
         val shortcut = row(page)
         button(shortcut, "Biblioteca visual", weighted = true, action = training::library)
         button(shortcut, "Agenda semanal", weighted = true, action = ::calendar)
@@ -303,13 +311,13 @@ class MainActivity : Activity() {
             val day = date.format(DateTimeFormatter.ofPattern("EEEE", ptBr))
                 .replaceFirstChar { it.titlecase(ptBr) }
             line(item, "$day · ${date.br()}", 14, accentColor, bold = true)
-            line(item, plan?.title(plan == full) ?: "Sem sessão programada", 19, bold = true)
+            line(item, plan?.title(plan == full || plan == Workout.PERSONAL) ?: "Sem sessão programada", 19, bold = true)
             val logged = sessions[date].orEmpty()
             if (logged.isNotEmpty()) line(item, logged.joinToString(" · ") { it.workout.title(it.full) } +
                 " ✓", 14, mutedColor)
             button(item, "Reagendar este dia") { insights.choosePlan(date) { calendar() } }
             if (plan != null) button(item, if (date > today) "Ver ficha" else "Abrir ficha") {
-                workout(plan, plan == full, date, ::calendar)
+                workout(plan, plan == full || plan == Workout.PERSONAL, date, ::calendar)
             }
         }
     }
@@ -335,8 +343,9 @@ class MainActivity : Activity() {
         line(totals, "${dates.size} dias ativos · ${sessions.size} sessões", 22, bold = true)
         val complete = sessions.count { it.full && it.workout in TrainingPlan.gym }
         val express = sessions.count { !it.full && it.workout in TrainingPlan.gym }
-        val condo = sessions.size - complete - express
-        line(totals, "$complete completas · $express expressas · $condo condomínio", 14, mutedColor)
+        val personal = sessions.count { it.workout == Workout.PERSONAL }
+        val condo = sessions.size - complete - express - personal
+        line(totals, "$complete completas · $express expressas · $personal personalizados · $condo condomínio", 14, mutedColor)
         val countBySheet = TrainingPlan.gym.joinToString(" · ") { plan ->
             "${plan.name}: ${sessions.count { it.workout == plan }}"
         }
