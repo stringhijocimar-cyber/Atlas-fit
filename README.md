@@ -73,3 +73,6 @@ Nova identidade (Strong + Stringhi), mesmo applicationId e armazenamento. Coach 
 
 ### 4.1 — Treino em qualquer lugar
 26 novos exercícios com guias textuais, seleção explícita de equipamentos, filtros de baixo impacto, plano para casa/academia/viagem e edição antes de aplicar. Nome da categoria doméstica editável. Poses originais sem deformação por interpolação; 3D real preservado nos três exercícios já suportados. Novos guias ainda não têm arte dedicada ou vídeo verificado; pesquisa externa claramente indicada. As categorias de máquinas representam disponibilidade do aparelho correspondente; confira a ficha antes de aplicar.
+
+### 4.2 — Motion Pro / Ficha A
+Visualizador 3D com trajetórias dedicadas para todos os nove exercícios da ficha A (incluindo esteira) e agachamento da ficha B. Cinemática de dois segmentos, controles de início/final, rotação, zoom, pausa e velocidade; máquinas ilustrativas simplificadas. Poses originais preservadas. Teste de cobertura do catálogo; não equivale a validação biomecânica ou visual no dispositivo. Fichas B/C e calistenia ainda têm exercícios pendentes de animação 3D.

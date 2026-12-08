@@ -38,6 +38,7 @@ internal class Human3DView(context:Context, id:String, failed:()->Unit):GLSurfac
     fun play(value:Boolean)=queueEvent { engine.playing=value }
     fun slow(value:Boolean)=queueEvent { engine.slow=value }
     fun restart()=queueEvent { engine.time=0f }
+    fun seek(end:Boolean)=queueEvent { engine.playing=false;engine.time=if(end).5f else 0f }
     fun angle(value:Float)=queueEvent { engine.yaw=value;engine.pitch=8f }
     override fun onTouchEvent(e:MotionEvent):Boolean {
         parent?.requestDisallowInterceptTouchEvent(e.actionMasked!=MotionEvent.ACTION_UP && e.actionMasked!=MotionEvent.ACTION_CANCEL)
@@ -54,7 +55,7 @@ internal class Human3DView(context:Context, id:String, failed:()->Unit):GLSurfac
         return true
     }
     override fun performClick():Boolean { super.performClick();return true }
-    companion object { fun supports(id:String)=id in setOf("pushdown","front_raise","squat") }
+    companion object { fun supports(id:String)=MotionCatalog.supports(id) }
 }
 
 private data class V(val x:Float,val y:Float,val z:Float) {
@@ -78,6 +79,20 @@ private fun rotation(from:V,to:V):FloatArray {
 private fun around(rest:V,target:V,rot:FloatArray):FloatArray {
     val out=rot.copyOf();val p=transform(rot,rest);out[12]=target.x-p.x;out[13]=target.y-p.y;out[14]=target.z-p.z;return out
 }
+/** Two-link IK: joint on the circle formed by the two segment lengths. */
+private fun bendJoint(start:V,end:V,first:Float,second:Float,bias:V):V {
+    val delta=end-start
+    val raw=delta.len()
+    val axis=if(raw>.00001f)delta.unit() else V(0f,-1f,0f)
+    val d=raw.coerceIn(abs(first-second)+.0001f,first+second-.0001f)
+    val along=(first*first-second*second+d*d)/(2*d)
+    val side=sqrt((first*first-along*along).coerceAtLeast(0f))
+    var perpendicular=bias-axis*axis.dot(bias)
+    if(perpendicular.len()<.00001f)perpendicular=axis.cross(if(abs(axis.y)<.8f)V(0f,1f,0f) else V(1f,0f,0f))
+    return start+axis*along+perpendicular.unit()*side
+}
+private fun mix(a:V,b:V,t:Float)=a+(b-a)*t
+private fun direction(m:FloatArray,v:V)=transform(m,v)-transform(m,V(0f,0f,0f))
 private fun floats(data:FloatArray):FloatBuffer=ByteBuffer.allocateDirect(data.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(data);position(0) }
 private fun shorts(data:ShortArray):ShortBuffer=ByteBuffer.allocateDirect(data.size*2).order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(data);position(0) }
 
@@ -133,7 +148,7 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
         val t=(1f-cos(time*2f*PI.toFloat()))*.5f
         val aspect=width.toFloat()/height
         Matrix.perspectiveM(projection,0,38f,aspect,.1f,20f)
-        val cx=0f;val cy=1.02f;val cz=if(exercise=="pushdown").24f else 0f
+        val cx=0f;val cy=when(exercise){"bench","incline"->.78f;"pec_deck","chest_press","shoulder_press"->.90f;else->1.02f};val cz=when(exercise){"pushdown"->.24f;"bench","incline"->-.22f;"overhead_triceps"->-.20f;else->0f}
         val a=rad(yaw);val b=rad(pitch)
         Matrix.setLookAtM(view,0,cx+distance*sin(a)*cos(b),cy+distance*sin(b),cz+distance*cos(a)*cos(b),cx,cy,cz,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0)
@@ -141,7 +156,7 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
         val pose=pose(t)
         pose.first.forEachIndexed { i,m->m.copyInto(skinMatrices,i*16) }
         GL.glUniformMatrix4fv(bonesU,12,false,skinMatrices,0)
-        GL.glUniform1i(exerciseU,when(exercise){"pushdown"->1;"front_raise"->2;else->3})
+        GL.glUniform1i(exerciseU,MotionCatalog.muscle(exercise))
         GL.glUniform1i(modeU,0);GL.glUniformMatrix4fv(modelU,1,false,neutral,0)
         GL.glUniform3f(colorU,.65f,.69f,.72f)
         attr(mesh,vertex,3,14,0);attr(mesh,normal,3,14,3);attr(mesh,jointsAttr,4,14,6);attr(mesh,weightsAttr,4,14,10)
@@ -152,6 +167,55 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
         box(V(0f,-.045f,.1f),V(2.1f,.06f,2f),floorColor)
         val left=pose.second[0];val right=pose.second[1]
         when(exercise){
+            "pec_deck","chest_press","shoulder_press"->{
+                seat(pose.first[0],pose.first[1])
+                val shoulderY=transform(pose.first[1],joints[2]).y
+                for(sign in listOf(-1f,1f)){
+                    val hand=if(sign>0)left else right
+                    val pivot=when(exercise){
+                        "pec_deck"->V(sign*.56f,shoulderY,-.14f)
+                        "shoulder_press"->V(sign*.46f,shoulderY+.48f,-.15f)
+                        else->V(sign*.46f,shoulderY-.11f,-.18f)
+                    }
+                    box(V(sign*.53f,.83f,-.25f),V(.055f,1.65f,.07f),metal)
+                    box(V(sign*.53f,.04f,.05f),V(.10f,.08f,.80f),metal)
+                    rod(pivot,hand,.022f,metal)
+                    rod(hand+V(0f,-.055f,0f),hand+V(0f,.055f,0f),.027f,dark)
+                    jointCap(pivot,.045f)
+                }
+                box(V(0f,.42f,-.37f),V(.30f,.69f,.15f),metal)
+            }
+            "bench","incline"->{
+                seat(pose.first[0],pose.first[1])
+                val bar=(left+right)*.5f
+                rod(V(-.72f,bar.y,bar.z),V(.72f,bar.y,bar.z),.014f,metal)
+                for(sign in listOf(-1f,1f)){
+                    val center=V(sign*.58f,bar.y,bar.z)
+                    rod(center-V(.045f,0f,0f),center+V(.045f,0f,0f),.17f,dark)
+                    box(V(sign*.56f,.67f,-.66f),V(.065f,1.34f,.065f),metal)
+                    box(V(sign*.56f,.04f,-.38f),V(.10f,.08f,.90f),metal)
+                }
+            }
+            "overhead_triceps"->{
+                val top=V(0f,2.05f,-.65f)
+                for(sign in listOf(-1f,1f)){
+                    box(V(sign*.33f,1f,-.68f),V(.065f,2f,.065f),metal)
+                    box(V(sign*.33f,.04f,-.54f),V(.10f,.08f,.56f),metal)
+                }
+                box(V(0f,2.03f,-.68f),V(.74f,.10f,.10f),metal)
+                rod(top,(left+right)*.5f,.008f,metal)
+                rod(left,right,.021f,metal)
+            }
+            "treadmill"->{
+                box(V(0f,.035f,.04f),V(.83f,.09f,1.68f),metal)
+                box(V(0f,.085f,.04f),V(.70f,.018f,1.49f),dark)
+                for(sign in listOf(-1f,1f)){
+                    box(V(sign*.43f,.70f,.69f),V(.055f,1.3f,.065f),metal)
+                    rod(V(sign*.43f,1.28f,.69f),V(sign*.43f,1.16f,.25f),.028f,metal)
+                }
+                box(V(0f,1.29f,.67f),V(.78f,.12f,.19f),dark)
+                box(V(0f,1.357f,.66f),V(.32f,.012f,.11f),floatArrayOf(.25f,.50f,.37f))
+            }
             "pushdown"->{
                 val top=V(0f,2.02f,.72f)
                 for(s in listOf(-1f,1f)){
@@ -161,7 +225,7 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                 box(V(0f,2.03f,.75f),V(.77f,.10f,.1f),metal)
                 box(V(0f,.32f+t*.12f,.78f),V(.36f,.44f,.16f),dark)
                 rod(top,(left+right)*.5f,.008f,metal)
-                rod(left+V(.08f,0f,0f),right-V(.08f,0f,0f),.023f,metal)
+                rod(left+V(.07f,0f,0f),right-V(.07f,0f,0f),.023f,metal)
             }
             "front_raise"->{
                 for(hand in listOf(left,right)){
@@ -186,50 +250,143 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             }
         }
     }
-    /** Joint transforms use rest pivots and normalized direction vectors, preserving segment length. */
+    /** All body transforms operate on the same rest mesh. Segment lengths are
+     * fixed; hands and feet are solved with two-link IK, not image interpolation. */
     private fun pose(t:Float):Pair<List<FloatArray>,List<V>>{
         val m=MutableList(12){matrix()};val hands=mutableListOf<V>()
         val squat=exercise=="squat"
-        val bend=if(squat)t else 0f
-        val rootDelta=if(squat){
-            val hip=joints[6];val knee=joints[7];val ankle=joints[8]
-            val shin=(ankle-knee).len();val thigh=(knee-hip).len()
-            val kneeY=ankle.y+shin*cos(rad(25f*bend));val kneeZ=ankle.z+shin*sin(rad(25f*bend))
-            val hipY=kneeY+thigh*cos(rad(76f*bend));val hipZ=kneeZ-thigh*sin(rad(76f*bend))
-            V(0f,(hipY-hip.y)*bend,(hipZ-hip.z)*bend)
-        }else V(0f,0f,0f)
-        m[0]=matrix().apply { Matrix.translateM(this,0,rootDelta.x,rootDelta.y,rootDelta.z) }
-        val torsoRotation=matrix().apply { Matrix.rotateM(this,0,if(squat)28f*bend else 0f,1f,0f,0f) }
-        m[1]=around(joints[1],joints[1]+rootDelta,torsoRotation)
+        val walking=exercise=="treadmill"
+        val bench=exercise=="bench" || exercise=="incline"
+        val seated=bench || exercise in setOf("pec_deck","chest_press","shoulder_press")
+        val pelvis=(joints[6]+joints[9])*.5f
+        val thighLength=(joints[7]-joints[6]).len()
+        val shinLength=(joints[8]-joints[7]).len()
+        val rootTarget=when {
+            squat->{
+                // Rotate the rest shin and thigh vectors in opposite directions;
+                // the same hip translation is applied to the trunk and both legs.
+                val shin=matrix().apply { Matrix.rotateM(this,0,25f*t,1f,0f,0f) }
+                val thigh=matrix().apply { Matrix.rotateM(this,0,-65f*t,1f,0f,0f) }
+                val a=joints[8]
+                val knee=a+direction(shin,joints[7]-a)
+                val hip=knee+direction(thigh,joints[6]-joints[7])
+                pelvis+(hip-joints[6])
+            }
+            seated->V(pelvis.x,if(bench).61f else .56f,pelvis.z)
+            walking->pelvis+V(0f,.055f-.014f*cos(time*4f*PI.toFloat()),0f)
+            else->pelvis
+        }
+        val torsoAngle=when {
+            exercise=="bench"->-90f
+            exercise=="incline"->-60f
+            squat->26f*t
+            exercise=="overhead_triceps"->9f
+            else->0f
+        }
+        val torsoRotation=matrix().apply{Matrix.rotateM(this,0,torsoAngle,1f,0f,0f)}
+        m[0]=around(pelvis,rootTarget,if(seated)matrix() else torsoRotation)
+        m[1]=around(pelvis,rootTarget,torsoRotation)
         for(side in 0..1){
             val sign=if(side==0)1f else -1f
             val u=2+2*side;val l=u+1
-            val shoulder=transform(m[1],joints[u]);val upperRest=joints[l]-joints[u];val lowerRest=wrists[side]-joints[l]
-            val upperDir=when(exercise){
-                "front_raise"->V(sign*.08f,-cos(rad(87f*t)),sin(rad(87f*t)))
-                "squat"->V(sign*.78f,-.38f,-.25f)
-                else->V(sign*.035f,-1f,.035f)
-            }.unit()
-            val elbow=shoulder+upperDir*upperRest.len()
-            m[u]=around(joints[u],shoulder,rotation(upperRest,upperDir))
-            val lowerDir=when(exercise){
-                "front_raise"->V(sign*.03f,-cos(rad(82f*t+5f)),sin(rad(82f*t+5f)))
-                "squat"->V(sign*.05f,.75f,-.62f)
-                else->V(0f,-sin(rad(84f*t)),cos(rad(84f*t)))
-            }.unit()
-            m[l]=around(joints[l],elbow,rotation(lowerRest,lowerDir))
-            hands.add(elbow+lowerDir*lowerRest.len())
-            if(squat){
+            val shoulder=transform(m[1],joints[u])
+            val upperRest=joints[l]-joints[u];val lowerRest=wrists[side]-joints[l]
+            val ul=upperRest.len();val ll=lowerRest.len()
+            var elbow:V
+            var wrist:V
+            fun local(v:V)=direction(torsoRotation,v)
+            when(exercise){
+                "pec_deck"->{
+                    val angle=rad(10f+71f*t)
+                    val upper=V(sign*cos(angle),-.08f,sin(angle)).unit()
+                    val lower=V(sign*cos(angle+.08f),.05f,sin(angle+.08f)).unit()
+                    elbow=shoulder+local(upper)*ul;wrist=elbow+local(lower)*ll
+                }
+                "chest_press","bench","incline","shoulder_press"->{
+                    val offset=when(exercise){
+                        "shoulder_press"->mix(V(sign*.125f,.085f,.08f),V(sign*.075f,.455f,.075f),t)
+                        "chest_press"->mix(V(sign*.16f,-.13f,.18f),V(sign*.09f,-.10f,.455f),t)
+                        else->mix(V(sign*.17f,-.12f,.16f),V(sign*.17f,-.035f,.447f),t)
+                    }
+                    val target=local(offset)
+                    wrist=shoulder+target.unit()*target.len().coerceAtMost(ul+ll-.002f)
+                    elbow=bendJoint(shoulder,wrist,ul,ll,local(V(sign,if(exercise=="shoulder_press")-.55f else -.30f,0f)))
+                }
+                "overhead_triceps"->{
+                    elbow=shoulder+local(V(sign*.13f,.92f,.27f).unit())*ul
+                    val angle=rad(145f-133f*t)
+                    wrist=elbow+local(V(0f,cos(angle),-sin(angle)).unit())*ll
+                }
+                "front_raise"->{
+                    val a=rad(84f*t)
+                    elbow=shoulder+V(sign*.06f,-cos(a),sin(a)).unit()*ul
+                    wrist=elbow+V(sign*.035f,-cos(a+rad(5f)),sin(a+rad(5f))).unit()*ll
+                }
+                "squat"->{
+                    val upper=local(V(sign*.85f,-.38f,-.20f).unit())
+                    elbow=shoulder+upper*ul
+                    val wanted=transform(m[1],V(sign*.43f,joints[2].y+.035f,joints[2].z-.075f))
+                    wrist=elbow+(wanted-elbow).unit()*ll
+                }
+                "treadmill"->{
+                    val phase=time*2f*PI.toFloat()+side*PI.toFloat()
+                    val a=rad(22f)*sin(phase)
+                    elbow=shoulder+V(sign*.05f,-cos(a),sin(a)).unit()*ul
+                    wrist=elbow+V(0f,-.35f,.94f).unit()*ll
+                }
+                else->{
+                    elbow=shoulder+V(sign*.035f,-1f,.035f).unit()*ul
+                    wrist=elbow+V(0f,-sin(rad(84f*t)),cos(rad(84f*t))).unit()*ll
+                }
+            }
+            m[u]=around(joints[u],shoulder,rotation(upperRest,elbow-shoulder))
+            m[l]=around(joints[l],elbow,rotation(lowerRest,wrist-elbow))
+            // Grip center slightly beyond the wrist, for handles attached to the hand.
+            hands.add(wrist+(wrist-elbow).unit()*.045f)
+            if(squat || seated || walking){
                 val thigh=6+3*side;val shin=thigh+1;val foot=thigh+2
-                val a=joints[foot];val oldShin=joints[foot]-joints[shin];val oldThigh=joints[shin]-joints[thigh]
-                val knee=a+V(-sign*.05f,cos(rad(25f*bend)),sin(rad(25f*bend))).unit()*oldShin.len()
-                val hip=knee+V(-sign*.1f,cos(rad(76f*bend)),-sin(rad(76f*bend))).unit()*oldThigh.len()
-                m[thigh]=around(joints[thigh],hip,rotation(oldThigh,knee-hip))
-                m[shin]=around(joints[shin],knee,rotation(oldShin,a-knee))
-                m[foot]=matrix()
+                val restAnkle=joints[foot]
+                val restThigh=joints[shin]-joints[thigh];val restShin=restAnkle-joints[shin]
+                val hip=if(squat || seated)joints[thigh]+(rootTarget-pelvis) else transform(m[0],joints[thigh])
+                val ankle=when {
+                    seated->V(sign*.20f,restAnkle.y,.40f)
+                    walking->{
+                        val phase=time*2f*PI.toFloat()+side*PI.toFloat()
+                        V(restAnkle.x,restAnkle.y+.095f+max(0f,sin(phase))*.095f,restAnkle.z+.21f*cos(phase))
+                    }
+                    else->restAnkle
+                }
+                // Clamp to reachable ankle; avoid discontinuities from unreachable poses.
+                val d=ankle-hip
+                val reached=hip+d.unit()*d.len().coerceIn(abs(thighLength-shinLength)+.001f,restThigh.len()+restShin.len()-.0005f)
+                val knee=bendJoint(hip,reached,restThigh.len(),restShin.len(),V(0f,0f,1f))
+                m[thigh]=around(joints[thigh],hip,rotation(restThigh,knee-hip))
+                m[shin]=around(joints[shin],knee,rotation(restShin,reached-knee))
+                val footRot=matrix().apply { if(walking)Matrix.rotateM(this,0,12f*sin(time*2f*PI.toFloat()+side*PI.toFloat()),1f,0f,0f) }
+                m[foot]=around(restAnkle,reached,footRot)
             }
         }
         return m to hands
+    }
+
+    private fun jointCap(p:V,r:Float){
+        rod(p-V(r*.55f,0f,0f),p+V(r*.55f,0f,0f),r,dark)
+    }
+    private fun seat(root:FloatArray,torso:FloatArray){
+        val pelvis=(joints[6]+joints[9])*.5f
+        val hip=transform(root,pelvis)
+        val low=transform(torso,pelvis+V(0f,.035f,-.115f))
+        val high=transform(torso,pelvis+V(0f,.48f,-.115f))
+        val rotation=rotation(V(0f,1f,0f),high-low)
+        val center=(low+high)*.5f
+        rotation[12]=center.x;rotation[13]=center.y;rotation[14]=center.z
+        Matrix.scaleM(rotation,0,.34f,(high-low).len()+.14f,.075f)
+        drawObject(cube,cubeCount,rotation,dark)
+        box(V(hip.x,hip.y-.105f,hip.z+.10f),V(.37f,.075f,.32f),dark)
+        for(z in listOf(hip.z-.07f,hip.z+.19f)){
+            box(V(0f,(hip.y-.14f)/2,z),V(.065f,hip.y-.14f,.065f),metal)
+            box(V(0f,.045f,z),V(.55f,.07f,.13f),metal)
+        }
     }
 
     private fun loadMesh(){
@@ -319,6 +476,9 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                     if(uExercise==1)h=arms*step(z,0.085)*step(x,0.36)*step(1.19,y)*step(y,1.39);
                     if(uExercise==2)h=step(0.155,x)*step(x,0.29)*step(1.33,y)*step(y,1.49)*step(0.0,z);
                     if(uExercise==3)h=step(0.07,x)*step(x,0.27)*step(0.48,y)*step(y,0.88)*step(0.015,z);
+                    if(uExercise==4)h=smoothstep(0.025,0.06,x)*(1.0-smoothstep(0.17,0.225,x))*smoothstep(1.18,1.24,y)*(1.0-smoothstep(1.38,1.44,y))*smoothstep(0.04,0.10,z);
+                    if(uExercise==5)h=smoothstep(0.15,0.19,x)*(1.0-smoothstep(0.27,0.33,x))*smoothstep(1.27,1.33,y)*(1.0-smoothstep(1.43,1.49,y));
+                    if(uExercise==6)h=step(0.065,x)*step(x,0.28)*step(0.16,y)*step(y,0.90);
                     base=mix(base,vec3(0.49,0.87,0.23),h);
                     float shorts=step(0.74,y)*step(y,0.99)*step(x,0.27);
                     float shoes=step(y,0.085);

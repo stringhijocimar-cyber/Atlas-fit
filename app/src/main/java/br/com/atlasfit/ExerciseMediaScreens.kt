@@ -42,7 +42,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         if(FlexibleCatalog.entries.none { it.guide.id==guide.id }) {
             ui.button(controls,"Ver poses originais",weighted=true) { movement(exercise,guide) }
         } else ui.line(panel,"Guia de execução textual · ilustração própria ainda indisponível.",12,mutedColor)
-        if (Human3DView.supports(guide.id)) ui.button(panel,"Explorar movimento em 3D",primary=true) { threeD(exercise,guide) }
+        if (Human3DView.supports(guide.id)) ui.button(panel,"▶  Animação 3D interativa",primary=true) { threeD(exercise,guide) }
         ExerciseGuides.apparatus(guide)?.let { apparatus ->
             ui.button(controls, "Equipamento", weighted = true) { equipment(guide, apparatus) }
         }
@@ -60,6 +60,9 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         lateinit var toggle:Button
         toggle=ui.button(row,"Pausar",weighted=true,primary=true) { playing=!playing;scene.play(playing);toggle.text=if(playing)"Pausar" else "Reproduzir" }
         ui.button(row,"Reiniciar",weighted=true) { scene.restart() }
+        val phases=ui.row(body)
+        ui.button(phases,"Início",weighted=true){playing=false;scene.seek(false);toggle.text="Reproduzir"}
+        ui.button(phases,"Final",weighted=true){playing=false;scene.seek(true);toggle.text="Reproduzir"}
         val angles=ui.row(body)
         ui.button(angles,"Frente",weighted=true) { scene.angle(0f) }
         ui.button(angles,"Perfil",weighted=true) { scene.angle(90f) }
@@ -68,6 +71,10 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         speed=ui.button(body,"Velocidade: normal") { slow=!slow;scene.slow(slow);speed.text=if(slow)"Velocidade: lenta" else "Velocidade: normal" }
         muscleLegend(body,guide)
         ui.line(body,"Modelo 3D com regiões musculares aproximadas; animação ilustrativa, não captura de movimento. Consulte o vídeo para técnica e ajuste do aparelho.",13,mutedColor)
+        ui.section(body,"Execução")
+        ui.line(body,guide.setup,14)
+        ui.line(body,guide.execution,14)
+        ui.line(body,"Respire continuamente, use amplitude confortável e evite impulsos ou dor. Equipamentos são representações simplificadas.",13,mutedColor)
         ui.button(body,"Ver ilustrações originais") { scene.play(false);playing=false;toggle.text="Reproduzir"; movement(exercise,guide) }
         videoButton(body,exercise)
         val dlg=dialog(exercise.name,body)

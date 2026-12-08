@@ -133,6 +133,15 @@ class AtlasFitTest {
         }
     }
 
+    @Test fun motionCatalogCoversEntireSheetAWithoutClaimingUnsupportedMovements() {
+        assertEquals(10,MotionCatalog.ids.size)
+        assertTrue(Workout.A.exercises.all { MotionCatalog.supports(ExerciseGuides[it].id) })
+        assertTrue(MotionCatalog.supports("squat"))
+        assertTrue(!MotionCatalog.supports("home_pushup"))
+        assertTrue(MotionCatalog.ids.all { MotionCatalog.muscle(it)>0 })
+        assertTrue(MotionCatalog.ids.all { id->ExerciseGuides.exercises.any { ExerciseGuides[it].id==id } })
+    }
+
     private fun preferences(data: MutableMap<String, String>): SharedPreferences {
         fun editor(): SharedPreferences.Editor = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)
