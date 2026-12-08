@@ -76,3 +76,6 @@ Nova identidade (Strong + Stringhi), mesmo applicationId e armazenamento. Coach 
 
 ### 4.2 — Motion Pro / Ficha A
 Visualizador 3D com trajetórias dedicadas para todos os nove exercícios da ficha A (incluindo esteira) e agachamento da ficha B. Cinemática de dois segmentos, controles de início/final, rotação, zoom, pausa e velocidade; máquinas ilustrativas simplificadas. Poses originais preservadas. Teste de cobertura do catálogo; não equivale a validação biomecânica ou visual no dispositivo. Fichas B/C e calistenia ainda têm exercícios pendentes de animação 3D.
+
+### 4.3 — Motion Pro / Fichas B e C
+Mais 15 exercícios tridimensionais: extensora, leg press horizontal, flexoras sentada e deitada, adutora, panturrilha sentada, puxada alta, três remadas, fly inverso, encolhimento, rosca martelo, Scott e bicicleta. 25 movimentos únicos das fichas A/B/C; equipamentos e regiões musculares ilustrativos. Controles e poses originais mantidos. Ainda não há validação biomecânica ou visual em dispositivo; os exercícios de casa/calistenia, mobilidade e pesos livres genéricos não têm animação 3D própria.
