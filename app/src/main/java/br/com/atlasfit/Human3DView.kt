@@ -196,7 +196,7 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             val shin=(ankle-knee).len();val thigh=(knee-hip).len()
             val kneeY=ankle.y+shin*cos(rad(25f*bend));val kneeZ=ankle.z+shin*sin(rad(25f*bend))
             val hipY=kneeY+thigh*cos(rad(76f*bend));val hipZ=kneeZ-thigh*sin(rad(76f*bend))
-            V(0f,hipY-hip.y,hipZ-hip.z)*bend
+            V(0f,(hipY-hip.y)*bend,(hipZ-hip.z)*bend)
         }else V(0f,0f,0f)
         m[0]=matrix().apply { Matrix.translateM(this,0,rootDelta.x,rootDelta.y,rootDelta.z) }
         val torsoRotation=matrix().apply { Matrix.rotateM(this,0,if(squat)28f*bend else 0f,1f,0f,0f) }
@@ -208,14 +208,14 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             val upperDir=when(exercise){
                 "front_raise"->V(sign*.08f,-cos(rad(87f*t)),sin(rad(87f*t)))
                 "squat"->V(sign*.78f,-.38f,-.25f)
-                else->V(sign*.07f,-1f,.05f)
+                else->V(sign*.035f,-1f,.035f)
             }.unit()
             val elbow=shoulder+upperDir*upperRest.len()
             m[u]=around(joints[u],shoulder,rotation(upperRest,upperDir))
             val lowerDir=when(exercise){
                 "front_raise"->V(sign*.03f,-cos(rad(82f*t+5f)),sin(rad(82f*t+5f)))
                 "squat"->V(sign*.05f,.75f,-.62f)
-                else->V(-sign*.10f,-sin(rad(84f*t)),cos(rad(84f*t)))
+                else->V(0f,-sin(rad(84f*t)),cos(rad(84f*t)))
             }.unit()
             m[l]=around(joints[l],elbow,rotation(lowerRest,lowerDir))
             hands.add(elbow+lowerDir*lowerRest.len())

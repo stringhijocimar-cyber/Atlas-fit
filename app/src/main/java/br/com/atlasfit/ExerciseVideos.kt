@@ -36,5 +36,5 @@ internal object ExerciseVideos {
         "dumbbell_curl" to ExerciseVideo("s1vf8LEPpDA", "Peterson Roik")
     )
 
-    operator fun get(guide: ExerciseGuide): ExerciseVideo = videos.getValue(guide.id)
+    operator fun get(guide: ExerciseGuide): ExerciseVideo = videos[guide.id] ?: ExerciseVideo("", "Pesquisa aberta: vídeos não verificados pelo aplicativo.")
 }

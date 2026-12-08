@@ -137,6 +137,14 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
         }
         return strength to cardio
     }
+    fun homeName():String = objectPref("workoutNames").optString("home").trim().ifBlank { "Treino em casa" }
+    fun renameHome(name:String):Boolean = prefs.edit().putString("workoutNames",JSONObject().put("home",name.trim().take(40).ifBlank { "Treino em casa" }).toString()).commit()
+    fun workoutTitle(workout:Workout,full:Boolean,date:LocalDate):String = when(workout) {
+        Workout.CARDIO -> homeName()+" · cardio"
+        Workout.PESOS -> homeName()+" · cardio e pesos"
+        Workout.PERSONAL -> personalPlan(date)?.optString("title")?.takeIf { it.isNotBlank() } ?: workout.title(full)
+        else -> workout.title(full)
+    }
     fun personalPlan(date: LocalDate): JSONObject? = objectPref("personalPlans").optJSONObject(date.toString())
     fun items(slot: Session): List<Exercise> {
         if (slot.workout != Workout.PERSONAL) return slot.workout.items(slot.full)
@@ -171,7 +179,7 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
         val editor = prefs.edit()
         var count = 0
         val arrays = setOf("sessions", "bio", "dailyControl")
-        val objects = setOf("controlGoals", "scheduleOverrides", "personalPlans", "personalProfile")
+        val objects = setOf("controlGoals", "scheduleOverrides", "personalPlans", "personalProfile", "workoutNames")
         for (key in backup.keys()) {
             val incoming = backup.opt(key) as? String ?: continue
             if (key !in arrays && key !in objects && key !in setOf("last","weight","waist") &&

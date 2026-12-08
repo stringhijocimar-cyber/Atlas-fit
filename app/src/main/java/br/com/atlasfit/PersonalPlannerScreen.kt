@@ -99,11 +99,29 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         renderGoals()
         ui.section(form,"02 · Sua rotina")
         val days=select(form,"Dias disponíveis por semana",listOf("2","3","4","5"),old.optInt("days",3)-2)
-        val mins=select(form,"Tempo por sessão",listOf("20 min","30 min","45 min","60 min"),old.optInt("minutesIndex",1))
+        val mins=select(form,"Tempo por sessão",listOf("20 min","30 min","45 min","60 min","15 min"),old.optInt("minutesIndex",1))
         val level=select(form,"Experiência",listOf("Iniciante / retorno","Intermediário","Experiente"),old.optInt("level"))
         val priority=select(form,"Grupo prioritário",priorities,old.optInt("priority"))
-        val equip=select(form,"Equipamentos disponíveis",listOf("Academia completa","Academia com máquinas e polias"),old.optInt("equipment"))
-        ui.line(form,"O catálogo atual exige academia. Não gera ficha doméstica quando faltam equipamentos.",12,mutedColor)
+        val locations=listOf("Academia","Casa","Condomínio","Ar livre","Viagem")
+        val location=select(form,"Local de treino",locations,old.optInt("location",0))
+        val planName=ui.field(form,"Nome da ficha (opcional)",old.optString("planName"),numeric=false)
+        ui.section(form,"Equipamentos realmente disponíveis")
+        ui.line(form,"Sem equipamento? Deixe todas as caixas vazias. Marque apenas o que existe no local.",13,mutedColor)
+        val savedGear=old.optJSONArray("gear")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.toSet() }
+        val checks=FlexibleCatalog.gear.associateWith { gear ->
+            android.widget.CheckBox(ui).apply {
+                text=gear;setTextColor(android.graphics.Color.WHITE)
+                isChecked=if(savedGear!=null)gear in savedGear else false
+                form.addView(this)
+            }
+        }
+        val buttons=ui.row(form)
+        ui.button(buttons,"Marcar todos",weighted=true){checks.values.forEach{it.isChecked=true}}
+        ui.button(buttons,"Sem equipamento",weighted=true){checks.values.forEach{it.isChecked=false}}
+        val avoidImpact=android.widget.CheckBox(ui).apply {
+            text="Preferir baixo impacto";setTextColor(android.graphics.Color.WHITE);isChecked=old.optBoolean("lowImpact",true);form.addView(this)
+        }
+        ui.line(form,"Lesão, dor ou restrição clínica não avaliada: obtenha orientação profissional. O filtro não substitui essa avaliação.",13,mutedColor)
         ui.section(form,"03 · Metas corporais (opcionais)")
         val goalsNow=ui.store.controlGoals()
         val fat=ui.field(form,"Meta opcional de gordura (%)",goalsNow.number("fat")?.br().orEmpty())
@@ -123,8 +141,12 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
                 obj.put(key,value)
             }
             val profile=JSONObject().put("goal",selectedGoal).put("days",days.selectedItemPosition+2)
-                .put("minutesIndex",mins.selectedItemPosition).put("level",level.selectedItemPosition).put("priority",priority.selectedItemPosition).put("equipment",equip.selectedItemPosition)
-            val plan=PersonalPlanner.generate(selectedGoal,days.selectedItemPosition+2,listOf(20,30,45,60)[mins.selectedItemPosition],level.selectedItemPosition,priority.selectedItemPosition,equip.selectedItemPosition)
+                .put("minutesIndex",mins.selectedItemPosition).put("level",level.selectedItemPosition).put("priority",priority.selectedItemPosition)
+                .put("location",location.selectedItemPosition).put("planName",planName.text.toString().trim().take(40))
+                .put("lowImpact",avoidImpact.isChecked)
+            val gear=checks.filterValues { it.isChecked }.keys
+            profile.put("gear",JSONArray(gear.toList()))
+            val plan=FlexibleCatalog.generate(selectedGoal,days.selectedItemPosition+2,listOf(20,30,45,60,15)[mins.selectedItemPosition],level.selectedItemPosition,priority.selectedItemPosition,gear,avoidImpact.isChecked,profile.optString("planName").ifBlank { locations[location.selectedItemPosition] })
             preview(start,plan,profile,obj)
         }
     }
@@ -133,18 +155,49 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         ui.line(page,"${this.goals[profile.optInt("goal")]} · ${plan.size} dias · foco: ${priorities[profile.optInt("priority")]}",16,accentColor,bold=true)
         ui.button(page,"Guia alimentar e estratégia deste objetivo") { ui.openFuel(profile.optInt("goal")) }
         ui.line(page,"Comece com cargas confortáveis e 2–3 repetições em reserva. Faça aquecimento e ajuste a amplitude. Prioridade reorganiza a ordem dos exercícios, sem sobrecarregar o grupo.",14,mutedColor)
-        for(day in plan) {
+        val edited=plan.toMutableList()
+        val gear=profile.optJSONArray("gear")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.toSet() }.orEmpty()
+        for((dayIndex,day) in plan.withIndex()) {
             val panel=ui.card(page)
             ui.line(panel,"${start.plusDays(day.offset.toLong()).br()} · ${day.title}",18,bold=true)
-            day.items.forEach { item ->
-                ui.line(panel,item.name,15,bold=true);ui.line(panel,item.prescription,12,mutedColor)
+            val itemList=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL;panel.addView(this) }
+            fun drawItems() {
+                itemList.removeAllViews()
+                val current=edited[dayIndex]
+                current.items.forEachIndexed { itemIndex,item ->
+                    ui.line(itemList,item.name,15,bold=true);ui.line(itemList,item.prescription,12,mutedColor)
+                    val actions=ui.row(itemList)
+                    ui.button(actions,"Trocar",weighted=true,compact=true){
+                        val choices=FlexibleCatalog.substitutes(item.name,gear,profile.optBoolean("lowImpact",true)).filter { ex->current.items.none { it.name==ex.name } }
+                        if(choices.isEmpty())ui.message("Nenhuma alternativa compatível. Revise os equipamentos.")
+                        else AlertDialog.Builder(ui).setTitle("Alternativas compatíveis").setItems(choices.map { it.name }.toTypedArray()){_,index->
+                            val newItems=current.items.toMutableList();newItems[itemIndex]=item.copy(name=choices[index].name)
+                            edited[dayIndex]=current.copy(items=newItems);drawItems()
+                        }.show()
+                    }
+                    ui.button(actions,"Retirar",weighted=true,compact=true){
+                        if(current.items.size<=1)ui.message("Mantenha pelo menos um exercício.")
+                        else { edited[dayIndex]=current.copy(items=current.items.filterIndexed { i,_->i!=itemIndex });drawItems() }
+                    }
+                }
+                ui.button(itemList,"+ Acrescentar exercício"){
+                    val choices=FlexibleCatalog.available(gear,profile.optBoolean("lowImpact",true)).filter { ex->current.items.none { it.name==ex.name } }
+                    if(choices.isEmpty())ui.message("Todos os exercícios compatíveis já foram incluídos.")
+                    else AlertDialog.Builder(ui).setTitle("Adicionar exercício").setItems(choices.map { it.name }.toTypedArray()){_,index->
+                        val ex=choices[index]
+                        val item=FlexibleCatalog.item(ex,profile.optInt("goal"),profile.optInt("level"),listOf(20,30,45,60,15)[profile.optInt("minutesIndex",1).coerceIn(0,4)])
+                        edited[dayIndex]=current.copy(items=current.items+item);drawItems()
+                    }.show()
+                }
             }
+            drawItems()
+            ui.line(panel,"Ao acrescentar exercícios, confira se o tempo e a recuperação continuam adequados.",12,mutedColor)
         }
         ui.line(page,"Ao aplicar, a agenda dos próximos sete dias a partir da data escolhida será substituída, exceto dias com treinos salvos ou em andamento. O treino personalizado pode ser aberto na Agenda.",13,mutedColor)
         ui.button(page,"Aplicar à agenda",primary=true) {
             AlertDialog.Builder(ui).setTitle("Aplicar plano de sete dias?").setMessage("Preservaremos as fichas originais e os dias com registros ou rascunhos. Os dias restantes serão reprogramados.")
                 .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar") { _,_->
-                    val count=ui.store.savePersonalWeek(start,plan,profile)
+                    val count=ui.store.savePersonalWeek(start,edited,profile)
                     if(count==null)ui.message("Falha ao salvar") else { val ok=ui.store.saveControlGoals(goals);ui.message("$count dias atualizados.${if(!ok) " Falha ao salvar metas." else ""}");show() }
                 }.show()
         }

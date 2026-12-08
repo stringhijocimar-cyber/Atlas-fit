@@ -98,7 +98,7 @@ internal object ExerciseGuides {
             "Em pé, com o tronco estável, comece com os braços relaxados. A imagem mostra um exemplo.",
             "Eleve um braço na diagonal em amplitude confortável, baixe devagar e alterne."),
         guide("dumbbell_curl", "Bíceps braquial no exemplo", "Braquial · braquiorradial", "Halteres", "dumbbells",
-            "Selecione o movimento e a carga disponíveis no condomínio. A imagem mostra uma rosca com halteres.",
+            "Selecione o movimento e a carga disponíveis em casa. A imagem mostra uma rosca com halteres.",
             "Na rosca, mantenha os braços próximos ao tronco e flexione os cotovelos sem embalo. Registre o tempo do bloco.")
     )
     private val byName = (Workout.A.exercises + Workout.B.exercises.filterNot { it.cardio } +
@@ -129,8 +129,8 @@ internal object ExerciseGuides {
         "incline_dumbbells" to "Banco inclinado e halteres"
     )
 
-    val exercises = Workout.entries.flatMap(Workout::exercises).distinctBy(Exercise::name)
-    operator fun get(exercise: Exercise): ExerciseGuide = byName.getValue(exercise.name)
+    val exercises = (Workout.entries.flatMap(Workout::exercises)+FlexibleCatalog.entries.map { it.exercise }).distinctBy(Exercise::name)
+    operator fun get(exercise: Exercise): ExerciseGuide = byName[exercise.name] ?: FlexibleCatalog.entries.first { it.exercise.name==exercise.name }.guide
     fun apparatus(guide: ExerciseGuide): Apparatus? =
         guide.apparatus?.let { Apparatus(apparatus.getValue(it), it) }
 

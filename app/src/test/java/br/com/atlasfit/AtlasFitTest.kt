@@ -83,7 +83,7 @@ class AtlasFitTest {
     }
 
     @Test fun libraryHasOfflineGuidesForEveryExercise() {
-        assertEquals(27, ExerciseGuides.exercises.size)
+        assertEquals(53, ExerciseGuides.exercises.size)
         Workout.entries.flatMap(Workout::exercises).forEach { exercise ->
             val guide = ExerciseGuides[exercise]
             assertTrue(guide.target.isNotBlank() && guide.setup.isNotBlank() && guide.execution.isNotBlank())
@@ -120,6 +120,16 @@ class AtlasFitTest {
             assertEquals(days,plan.map { it.offset }.distinct().size)
             assertTrue(plan.all { it.offset in 0..6 && it.items.isNotEmpty() })
             assertTrue(plan.flatMap { it.items }.all { item -> ExerciseGuides.exercises.any { it.name==item.name } })
+        }
+    }
+
+    @Test fun homePlansRespectEquipmentAndLowImpact() {
+        for (days in 2..5) for (gear in listOf(emptySet<String>(),setOf("Halteres"),setOf("Elástico","Banco"),FlexibleCatalog.gear.toSet())) {
+            val plan=FlexibleCatalog.generate(1,days,30,0,1,gear,true,"Casa")
+            assertEquals(days,plan.size)
+            assertTrue(plan.all { it.items.isNotEmpty() })
+            assertTrue(plan.flatMap { it.items }.all { gear.containsAll(FlexibleCatalog.required(it.name)) })
+            assertTrue(plan.flatMap { it.items }.all { item -> FlexibleCatalog.available(gear,true).any { it.name==item.name } })
         }
     }
 

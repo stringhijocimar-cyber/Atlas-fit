@@ -38,12 +38,12 @@ internal enum class Workout(val title: String, val exercises: List<Exercise>, va
         Exercise("Rosca direta máquina"),
         Exercise("Bicicleta", cardio = true)
     ), listOf(0, 1, 4, 6)),
-    CARDIO("Condomínio · cardio", listOf(
+    CARDIO("Treino em casa · cardio", listOf(
         Exercise("Caminhada na esteira", cardio = true),
         Exercise("Bicicleta", cardio = true),
         Exercise("Mobilidade", cardio = true)
     )),
-    PESOS("Condomínio · cardio e pesos", listOf(
+    PESOS("Treino em casa · cardio e pesos", listOf(
         Exercise("Bicicleta", cardio = true),
         Exercise("Pesos livres", cardio = true)
     )),

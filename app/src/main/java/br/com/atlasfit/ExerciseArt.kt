@@ -43,7 +43,14 @@ internal class ExerciseArt(
         super.onDraw(canvas)
         if (width == 0 || height == 0) return
         val sample = if (min(width, height) <= 220) 2 else 1
-        val bitmap = load(sample) ?: return
+        val bitmap = load(sample)
+        if(bitmap==null) {
+            paint.color=0xffaab7c7.toInt();paint.textAlign=Paint.Align.CENTER
+            paint.textSize=(width*.085f).coerceIn(11f,24f)
+            canvas.drawText("GUIA",width/2f,height/2f-3f,paint)
+            canvas.drawText("TEXTUAL",width/2f,height/2f+paint.textSize+4f,paint)
+            paint.textAlign=Paint.Align.LEFT;return
+        }
         val cellWidth = bitmap.width / frameCount
         val ratio = min(width / cellWidth.toFloat(), height / bitmap.height.toFloat())
         val drawWidth = cellWidth * ratio

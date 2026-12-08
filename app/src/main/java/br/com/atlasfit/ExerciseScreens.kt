@@ -75,7 +75,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
 
     fun workout(slot: Session, returnTo: () -> Unit) {
         val plan = slot.workout
-        val page = ui.screen("workout", plan.title(slot.full), returnTo)
+        val page = ui.screen("workout", ui.store.workoutTitle(plan,slot.full,slot.date), returnTo)
         val saved = ui.store.sessions().find(slot::sameSlot)
         val draft = ui.store.draft(slot)
         val items = ui.store.items(slot)
@@ -152,7 +152,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         val old = saved?.logs?.find { it.name == exercise.name }
         val entry = draft.exercises.getOrPut(exercise.name) { ExerciseDraft.fromLog(old) }
         val page = ui.screen("exercise", exercise.name) { workout(slot, returnTo) }
-        ui.line(page, "${slot.workout.title(slot.full)}   /   ${index + 1} de ${items.size}", 13, accentColor, bold = true)
+        ui.line(page, "${ui.store.workoutTitle(slot.workout,slot.full,slot.date)}   /   ${index + 1} de ${items.size}", 13, accentColor, bold = true)
         if (slot.workout == Workout.PERSONAL) ui.store.personalPrescription(slot.date,exercise.name)?.let { ui.line(page,"Referência do plano: $it",14,accentColor) }
         media.overview(page, exercise, compact = true)
         val timer = ui.card(page, highlighted = true)

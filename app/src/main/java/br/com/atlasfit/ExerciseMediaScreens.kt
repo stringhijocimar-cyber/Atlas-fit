@@ -39,9 +39,9 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
             muscleLegend(panel, guide)
         }
         val controls = ui.row(panel)
-        ui.button(controls, if (AnatomicalMotionView.supports(guide.id)) "▶ Animação anatômica" else "▶ Ver movimento", weighted = true, primary = true) {
-            if (AnatomicalMotionView.supports(guide.id)) continuous(exercise,guide) else movement(exercise, guide)
-        }
+        if(FlexibleCatalog.entries.none { it.guide.id==guide.id }) {
+            ui.button(controls,"Ver poses originais",weighted=true) { movement(exercise,guide) }
+        } else ui.line(panel,"Guia de execução textual · ilustração própria ainda indisponível.",12,mutedColor)
         if (Human3DView.supports(guide.id)) ui.button(panel,"Explorar movimento em 3D",primary=true) { threeD(exercise,guide) }
         ExerciseGuides.apparatus(guide)?.let { apparatus ->
             ui.button(controls, "Equipamento", weighted = true) { equipment(guide, apparatus) }
@@ -68,7 +68,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         speed=ui.button(body,"Velocidade: normal") { slow=!slow;scene.slow(slow);speed.text=if(slow)"Velocidade: lenta" else "Velocidade: normal" }
         muscleLegend(body,guide)
         ui.line(body,"Modelo 3D com regiões musculares aproximadas; animação ilustrativa, não captura de movimento. Consulte o vídeo para técnica e ajuste do aparelho.",13,mutedColor)
-        ui.button(body,"Ver ilustrações originais") { scene.play(false);playing=false;toggle.text="Reproduzir"; if(AnatomicalMotionView.supports(guide.id))continuous(exercise,guide) else movement(exercise,guide) }
+        ui.button(body,"Ver ilustrações originais") { scene.play(false);playing=false;toggle.text="Reproduzir"; movement(exercise,guide) }
         videoButton(body,exercise)
         val dlg=dialog(exercise.name,body)
         dlg.setOnDismissListener { scene.onPause() }
@@ -175,7 +175,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
 
     fun videoButton(panel: LinearLayout, exercise: Exercise) {
         val video = ExerciseVideos[ExerciseGuides[exercise]]
-        ui.button(panel, "▶  Ver execução no YouTube") { ui.video(exercise) }
+        ui.button(panel, if(video.id.isBlank()) "Pesquisar execução no YouTube" else "▶  Ver execução no YouTube") { ui.video(exercise) }
         ui.line(panel, video.credit, 12, mutedColor)
     }
 

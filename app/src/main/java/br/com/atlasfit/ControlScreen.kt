@@ -59,7 +59,7 @@ internal class ControlScreen(private val ui: MainActivity) {
             if (due > 0) elapsed.add(current.coerceAtMost(due) to due)
         }
         progress("Musculação (dias)",strength,weekTargets.first,dueTargets.first)
-        progress("Cardio/condomínio (dias)",cardio,weekTargets.second,dueTargets.second)
+        progress("Cardio (dias)",cardio,weekTargets.second,dueTargets.second)
         for ((key,label) in listOf("protein" to "Proteína","fiber" to "Fibras","water" to "Água","sleep" to "Sono")) {
             val target = goals.number(key) ?: continue
             progress(label,daily.count { (it.number(key) ?: -1.0) >= target },7,days)
@@ -71,7 +71,7 @@ internal class ControlScreen(private val ui: MainActivity) {
         ui.button(page,"Registrar dia",primary=true) { dailyForm(LocalDate.now()) }
         ui.section(page,"Prioridade: peitoral e força")
         val chest = ui.card(page)
-        ui.line(chest,"3 treinos A/B/C por semana, com rodízio de uma ficha completa e duas expressas. Complemento no condomínio conforme recuperação e liberação clínica.",14)
+        ui.line(chest,"3 treinos A/B/C por semana, com rodízio de uma ficha completa e duas expressas. Complemento em casa conforme recuperação e liberação clínica.",14)
         ui.line(chest,"Supino inclinado, reto, convergente e fly: acompanhe cargas, séries e repetições no histórico. Progressão gradual; preservar execução.",14,mutedColor)
         for (name in listOf("Supino barra banco inclinado","Supino reto barra","Supino convergente neutro","Fly pegada neutra")) ui.addLoadHistory(page,name)
         ui.section(page,"Etapas")

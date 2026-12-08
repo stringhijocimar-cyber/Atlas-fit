@@ -208,7 +208,7 @@ internal class StronghiReport(private val ui:MainActivity) {
                 pdf.heading("06  |  Histórico de treinamento")
                 if(s.sessions.isEmpty())pdf.text("Nenhum treino registrado.")
                 for(session in s.sessions){
-                    pdf.subheading(session.date.br()+" — "+session.workout.title(session.full))
+                    pdf.subheading(session.date.br()+" — "+ui.store.workoutTitle(session.workout,session.full,session.date))
                     pdf.table(listOf("Exercício","Séries","Carga máx.","Reps / min"),session.logs.map{log->listOf(log.name,sets(log).toString(),valText(maxLoad(log),"kg"),if(log.minutes!=null)"${log.minutes} min" else log.rounds.mapNotNull { it.reps }.take(12).joinToString("/").ifBlank{log.reps?.toString()?:"—"})},floatArrayOf(236f,65f,105f,113f))
                 }
                 pdf.heading("07  |  Histórico de avaliações")

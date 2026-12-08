@@ -70,3 +70,6 @@ Visualizador OpenGL ES 2.0, malha humana MakeHuman CC0 com 13.380 vértices, 26.
 
 ## STRONGHI 4.0
 Nova identidade (Strong + Stringhi), mesmo applicationId e armazenamento. Coach com seleção visual de objetivo, Fuel com conteúdo educacional local e Analytics com relatório por período e gráficos PDF. Mantidos backups, histórico e visualizador 3D. Nome comercial sem pesquisa de registro de marca. Não é avaliação clínica nem IA generativa.
+
+### 4.1 — Treino em qualquer lugar
+26 novos exercícios com guias textuais, seleção explícita de equipamentos, filtros de baixo impacto, plano para casa/academia/viagem e edição antes de aplicar. Nome da categoria doméstica editável. Poses originais sem deformação por interpolação; 3D real preservado nos três exercícios já suportados. Novos guias ainda não têm arte dedicada ou vídeo verificado; pesquisa externa claramente indicada. As categorias de máquinas representam disponibilidade do aparelho correspondente; confira a ficha antes de aplicar.

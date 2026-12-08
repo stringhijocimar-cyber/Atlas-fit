@@ -246,7 +246,7 @@ internal class InsightsScreen(private val ui: MainActivity) {
                 lines.add("");lines.add("Treinos registrados nos últimos 30 dias")
                 val sessions=ui.store.sessions().filter { it.date in LocalDate.now().minusDays(29)..LocalDate.now() }
                 lines.add("${sessions.size} sessões em ${sessions.map { it.date }.distinct().size} dias.")
-                sessions.forEach { s->lines.add("${s.date.br()} | ${s.workout.title(s.full)} | ${s.logs.size} exercícios") }
+                sessions.forEach { s->lines.add("${s.date.br()} | ${ui.store.workoutTitle(s.workout,s.full,s.date)} | ${s.logs.size} exercícios") }
                 lines.add("");lines.add("Bioimpedância estimada; relatório informativo, não diagnóstico.")
                 lines.chunked(43).forEachIndexed { index,chunk ->
                     val page=doc.startPage(PdfDocument.PageInfo.Builder(595,842,index+1).create())

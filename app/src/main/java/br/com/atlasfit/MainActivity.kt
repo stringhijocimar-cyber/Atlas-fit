@@ -198,7 +198,7 @@ class MainActivity : Activity() {
         val planned=store.planned(today)
         val hero=card(page,highlighted=true)
         line(hero,"FOCO DE HOJE",11,accentColor,bold=true).letterSpacing=.12f
-        line(hero,planned?.title(planned==TrainingPlan.complete(today)) ?: "Dia de recuperação",24,bold=true)
+        line(hero,planned?.let { store.workoutTitle(it,it==TrainingPlan.complete(today)||it==Workout.PERSONAL,today) } ?: "Dia de recuperação",24,bold=true)
         line(hero,"Consistência acima da pressa.",14,mutedColor)
         val actions=row(hero)
         button(actions,"Treinar",weighted=true,primary=true,action=::home)
@@ -254,7 +254,7 @@ class MainActivity : Activity() {
             val intro = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             split.addView(intro, LinearLayout.LayoutParams(0, -2, 1f))
             line(intro, if (today == null) "FICHA DA SEMANA" else "PROGRAMADO PARA HOJE", 11, accentColor, bold = true).letterSpacing = .08f
-            line(intro, heroPlan.title(full), 24, bold = true)
+            line(intro, store.workoutTitle(heroPlan,full,date), 24, bold = true)
             val items=store.items(Session(date,heroPlan,full))
             line(intro, "${items.size} exercícios  ·  ${date.br()}", 13, mutedColor)
             items.firstOrNull()?.let { exercise -> split.addView(ExerciseArt.phase(this, ExerciseGuides[exercise], end = true), LinearLayout.LayoutParams(dp(106), dp(106))) }
@@ -291,8 +291,14 @@ class MainActivity : Activity() {
             button(row, "Completa", weighted = true) { workout(plan, true, date) }
             button(row, "Expressa", weighted = true) { workout(plan, false, date) }
         }
-        section(page, "Condomínio")
+        section(page, store.homeName())
         val condo = card(page)
+        button(condo,"Renomear treino em casa") {
+            val edit=EditText(this).apply { setText(store.homeName()); setSingleLine(true) }
+            android.app.AlertDialog.Builder(this).setTitle("Nome da categoria").setView(edit)
+                .setNegativeButton("Cancelar",null).setPositiveButton("Salvar"){_,_->if(store.renameHome(edit.text.toString()))home() else message("Falha ao salvar")}.show()
+        }
+        button(condo,"Montar treino em casa · com ou sem equipamentos",primary=true){planner.show()}
         button(condo, "Cardio e mobilidade") { workout(Workout.CARDIO, false, date) }
         button(condo, "Cardio e pesos") { workout(Workout.PESOS, false, date) }
     }
@@ -312,7 +318,7 @@ class MainActivity : Activity() {
             calendar()
         }
         line(page, "${start.br()} a ${start.plusDays(6).br()}", 19, bold = true)
-        line(page, "Rodízio A → B → C · 1 completa, 2 expressas e 2 no condomínio", 14, mutedColor)
+        line(page, "Rodízio A → B → C · 1 completa, 2 expressas e 2 em casa", 14, mutedColor)
         val sessions = store.sessions().groupBy(Session::date)
         repeat(7) { offset ->
             val date = start.plusDays(offset.toLong())
@@ -321,9 +327,9 @@ class MainActivity : Activity() {
             val day = date.format(DateTimeFormatter.ofPattern("EEEE", ptBr))
                 .replaceFirstChar { it.titlecase(ptBr) }
             line(item, "$day · ${date.br()}", 14, accentColor, bold = true)
-            line(item, plan?.title(plan == full || plan == Workout.PERSONAL) ?: "Sem sessão programada", 19, bold = true)
+            line(item, plan?.let { store.workoutTitle(it,it==full||it==Workout.PERSONAL,date) } ?: "Sem sessão programada", 19, bold = true)
             val logged = sessions[date].orEmpty()
-            if (logged.isNotEmpty()) line(item, logged.joinToString(" · ") { it.workout.title(it.full) } +
+            if (logged.isNotEmpty()) line(item, logged.joinToString(" · ") { store.workoutTitle(it.workout,it.full,it.date) } +
                 " ✓", 14, mutedColor)
             button(item, "Reagendar este dia") { insights.choosePlan(date) { calendar() } }
             if (plan != null) button(item, if (date > today) "Ver ficha" else "Abrir ficha") {
@@ -355,7 +361,7 @@ class MainActivity : Activity() {
         val express = sessions.count { !it.full && it.workout in TrainingPlan.gym }
         val personal = sessions.count { it.workout == Workout.PERSONAL }
         val condo = sessions.size - complete - express - personal
-        line(totals, "$complete completas · $express expressas · $personal personalizados · $condo condomínio", 14, mutedColor)
+        line(totals, "$complete completas · $express expressas · $personal personalizados · $condo em casa", 14, mutedColor)
         val countBySheet = TrainingPlan.gym.joinToString(" · ") { plan ->
             "${plan.name}: ${sessions.count { it.workout == plan }}"
         }
@@ -367,7 +373,7 @@ class MainActivity : Activity() {
             line(item, date.br(), 17, accentColor, bold = true)
             day.forEach { session ->
                 val count = if (session.logs.isEmpty()) "presença" else "${session.logs.size} exercícios"
-                button(item, "${session.workout.title(session.full)} · $count") { sessionDetails(session) }
+                button(item, "${store.workoutTitle(session.workout,session.full,session.date)} · $count") { sessionDetails(session) }
             }
         }
         val logs = sessions.flatMap(Session::logs)
@@ -405,7 +411,7 @@ class MainActivity : Activity() {
     }
 
     internal fun sessionDetails(session: Session) {
-        val page = screen("session", session.workout.title(session.full), ::report)
+        val page = screen("session", store.workoutTitle(session.workout,session.full,session.date), ::report)
         line(page, session.date.br(), 16, accentColor)
         session.durationSeconds?.let { line(page, "${clockText(it)} de treino", 14, mutedColor) }
         if (session.logs.isEmpty()) line(page, "Presença registrada. Detalhes de exercícios ainda não preenchidos.", 16, mutedColor)
@@ -446,8 +452,10 @@ class MainActivity : Activity() {
 
     internal fun video(exercise: Exercise) {
         val demonstration = ExerciseVideos[ExerciseGuides[exercise]]
-        val url = Uri.Builder().scheme("https").authority("www.youtube.com")
-            .path("watch").appendQueryParameter("v", demonstration.id).build()
+        val url = Uri.Builder().scheme("https").authority("www.youtube.com").apply {
+            if(demonstration.id.isBlank()) path("results").appendQueryParameter("search_query",exercise.name+" execução educação física")
+            else path("watch").appendQueryParameter("v",demonstration.id)
+        }.build()
         try {
             startActivity(Intent(Intent.ACTION_VIEW, url))
         } catch (_: ActivityNotFoundException) {
