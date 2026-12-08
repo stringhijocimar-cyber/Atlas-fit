@@ -14,7 +14,12 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
     fun overview(page: LinearLayout, exercise: Exercise, compact: Boolean = false) {
         val guide = ExerciseGuides[exercise]
         val panel = ui.card(page, highlighted = true)
-        if (compact) {
+        val original=guide.id !in MotionCatalog.homeIds
+        if(!original){
+            ui.line(panel,guide.equipment.uppercase(ptBr),12,accentColor,bold=true)
+            muscleLegend(panel,guide)
+            ui.line(panel,guide.setup,13,mutedColor)
+        } else if (compact) {
             val row = ui.row(panel).apply { gravity = Gravity.CENTER_VERTICAL }
             row.addView(ExerciseArt.phase(ui, guide, end = true),
                 LinearLayout.LayoutParams(ui.dp(105), ui.dp(105)).apply { marginEnd = ui.dp(11) })
@@ -41,7 +46,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         val controls = ui.row(panel)
         if(FlexibleCatalog.entries.none { it.guide.id==guide.id }) {
             ui.button(controls,"Ver poses originais",weighted=true) { movement(exercise,guide) }
-        } else ui.line(panel,"Guia de execução textual · ilustração própria ainda indisponível.",12,mutedColor)
+        } else ui.line(panel,"Demonstração tridimensional · instruções de execução",12,mutedColor)
         if (Human3DView.supports(guide.id)) ui.button(panel,"▶  Animação 3D interativa",primary=true) { threeD(exercise,guide) }
         ExerciseGuides.apparatus(guide)?.let { apparatus ->
             ui.button(controls, "Equipamento", weighted = true) { equipment(guide, apparatus) }
@@ -51,7 +56,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
     private fun threeD(exercise:Exercise,guide:ExerciseGuide) {
         val body=dialogBody()
         ui.line(body,"STRONGHI 3D · MALHA HUMANA ARTICULADA",11,accentColor,bold=true)
-        val scene=Human3DView(ui,guide.id) { ui.message("Visualizador 3D indisponível neste aparelho. Use a animação original.") }
+        val scene=Human3DView(ui,guide.id) { ui.message("Visualizador 3D indisponível neste aparelho. Consulte as instruções e o vídeo.") }
         body.addView(scene,LinearLayout.LayoutParams(-1,ui.dp(340)))
         ui.line(body,"Arraste para girar · dois dedos para ampliar",13,mutedColor)
         val row=ui.row(body)
@@ -75,7 +80,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         ui.line(body,guide.setup,14)
         ui.line(body,guide.execution,14)
         ui.line(body,"Respire continuamente, use amplitude confortável e evite impulsos ou dor. Equipamentos são representações simplificadas.",13,mutedColor)
-        ui.button(body,"Ver ilustrações originais") { scene.play(false);playing=false;toggle.text="Reproduzir"; movement(exercise,guide) }
+        if(guide.id !in MotionCatalog.homeIds)ui.button(body,"Ver ilustrações originais") { scene.play(false);playing=false;toggle.text="Reproduzir"; movement(exercise,guide) }
         videoButton(body,exercise)
         val dlg=dialog(exercise.name,body)
         dlg.setOnDismissListener { scene.onPause() }
@@ -84,7 +89,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
     }
 
     private fun muscleLegend(panel: LinearLayout, guide: ExerciseGuide) {
-        val mobility = guide.apparatus == null
+        val mobility = guide.apparatus == null && guide.id !in MotionCatalog.homeIds
         ui.line(panel, if (mobility) "OBJETIVO" else "●  PRINCIPAIS", 10, successColor, bold = true)
             .letterSpacing = .07f
         ui.line(panel, guide.primary, 13).setPadding(0, 0, 0, ui.dp(4))

@@ -97,7 +97,7 @@ private fun floats(data:FloatArray):FloatBuffer=ByteBuffer.allocateDirect(data.s
 private fun shorts(data:ShortArray):ShortBuffer=ByteBuffer.allocateDirect(data.size*2).order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(data);position(0) }
 
 private class HumanRenderer(private val context:Context,private val exercise:String,private val failed:()->Unit):GLSurfaceView.Renderer {
-    var yaw=36f;var pitch=8f;var distance=3.5f
+    var yaw=if(exercise in MotionCatalog.floorIds)65f else 36f;var pitch=if(exercise in MotionCatalog.floorIds)25f else 8f;var distance=3.5f
     var playing=true;var slow=false;var time=0f
     private var last=0L
     private var valid=false
@@ -149,6 +149,9 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
         val aspect=width.toFloat()/height
         Matrix.perspectiveM(projection,0,38f,aspect,.1f,20f)
         val cx=0f;val cy=when(exercise){
+            in MotionCatalog.floorIds->.40f
+            "home_dbbench","home_bandrow"->.70f
+            "home_pullup"->1.25f
             "bench","incline","lying_curl"->.78f
             "leg_extension","leg_press","seated_curl","adductor","calf","bike"->.80f
             "pec_deck","chest_press","shoulder_press","row_triangle","row_wide","row_machine","reverse_fly","hammer","preacher"->.90f
@@ -169,9 +172,10 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
         GL.glDisableVertexAttribArray(jointsAttr);GL.glDisableVertexAttribArray(weightsAttr)
         GL.glVertexAttrib4f(jointsAttr,0f,0f,0f,0f);GL.glVertexAttrib4f(weightsAttr,1f,0f,0f,0f)
         GL.glUniform1i(modeU,1)
-        box(V(0f,-.045f,.1f),V(2.1f,.06f,2f),floorColor)
+        box(V(0f,-.045f,.1f),V(2.1f,.06f,if(exercise.startsWith("home_"))2.8f else 2f),floorColor)
         val left=pose.second[0];val right=pose.second[1]
         when(exercise){
+            in MotionCatalog.homeIds->homeEquipment(pose.first,left,right)
             "leg_extension","seated_curl","adductor","calf","leg_press","lying_curl"->legEquipment(pose.first,t)
             "pulldown","row_triangle","row_wide","row_machine","reverse_fly","preacher"->upperEquipment(pose.first,left,right)
             "shrug","hammer"->{
@@ -265,6 +269,7 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
     /** All body transforms operate on the same rest mesh. Segment lengths are
      * fixed; hands and feet are solved with two-link IK, not image interpolation. */
     private fun pose(t:Float):Pair<List<FloatArray>,List<V>>{
+        if(exercise in MotionCatalog.homeIds)return homePose(t)
         val m=MutableList(12){matrix()};val hands=mutableListOf<V>()
         val squat=exercise=="squat"
         val walking=exercise=="treadmill"
@@ -469,6 +474,270 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             }
         }
         return m to hands
+    }
+
+    /** Home motions use explicit joint targets, with fixed-length IK for each
+     * limb. World-space anchors keep hand and foot contacts stable where possible. */
+    private fun homePose(t:Float):Pair<List<FloatArray>,List<V>>{
+        val id=exercise
+        val m=MutableList(12){matrix()};val hands=mutableListOf<V>()
+        val pelvis=(joints[6]+joints[9])*.5f
+        val cycle=time*2f*PI.toFloat()
+        val squat=id in setOf("home_squat","home_goblet","home_kbsquat")
+        val gait=id in setOf("home_walk","home_march")
+        val push=id=="home_pushup";val plank=id=="home_plank"
+        val prone=id in setOf("home_y","home_w")
+        val supine=id in setOf("home_bridge","home_deadbug","home_floorpress","home_dbbench")
+        val hinge=id in setOf("home_hinge","home_rdl","home_dbrow")
+        val jump=id in setOf("home_jack","home_rope")
+        val seated=id=="home_bandrow"
+        val root=when {
+            push->V(0f,.23f+.20f*t,-.09f)
+            plank->V(0f,.30f,-.10f)
+            prone->V(0f,.16f,0f)
+            id=="home_bridge"->V(0f,.14f+.24f*t,0f)
+            id=="home_dbbench"->V(0f,.58f,0f)
+            supine->V(0f,.16f,0f)
+            squat->pelvis+V(0f,-.32f*t,-.19f*t)
+            id=="home_lunge"->pelvis+V(0f,-.12f-.22f*t,0f)
+            hinge->pelvis+V(0f,-.055f*t,-.17f*t)
+            id=="home_wall"->pelvis+V(0f,-.025f,.06f*(1-t))
+            id=="home_calf"->pelvis+V(0f,.075f*t,.015f*t)
+            gait->pelvis+V(0f,-.045f+.02f*cos(2*cycle),0f)
+            jump->pelvis+V(0f,-.035f+.065f*abs(sin(cycle)),0f)
+            seated->V(0f,.13f,-.28f)
+            id=="home_pullup"->pelvis+V(0f,.16f+.28f*t,0f)
+            else->pelvis
+        }
+        val angle=when {
+            push->83f-9f*t
+            plank->80f
+            prone->90f
+            id=="home_bridge"->-90f-26f*t
+            supine->-90f
+            squat->25f*t
+            id=="home_lunge"->10f*t
+            hinge->if(id=="home_dbrow")54f else 64f*t
+            id=="home_wall"->13f-8f*t
+            else->0f
+        }
+        val r=matrix().apply { Matrix.rotateM(this,0,angle,1f,0f,0f) }
+        val rootR=if(push||plank||prone||supine)r else matrix()
+        m[0]=around(pelvis,root,rootR);m[1]=around(pelvis,root,r)
+        fun solve(start:V,wanted:V,l1:Float,l2:Float,bias:V):Pair<V,V>{
+            val d=wanted-start
+            val axis=if(d.len()>.00001f)d.unit() else V(0f,-1f,0f)
+            val reached=start+axis*d.len().coerceIn(abs(l1-l2)+.002f,l1+l2-.002f)
+            return bendJoint(start,reached,l1,l2,bias) to reached
+        }
+        for(side in 0..1){
+            val sign=if(side==0)1f else -1f
+            val phase=cycle+side*PI.toFloat()
+            val u=2+side*2;val l=u+1
+            val shoulder=transform(m[1],joints[u])
+            val ur=joints[l]-joints[u];val lr=wrists[side]-joints[l]
+            val ul=ur.len();val ll=lr.len()
+            val alternating=(1f+cos(phase))/2f
+            var bias=V(sign,-.35f,-.2f)
+            var elbow:V?=null
+            var wrist:V?=null
+            val target=when(id){
+                "home_pushup"->V(sign*.24f,.063f,.40f)
+                "home_plank"->{
+                    elbow=V(sign*.18f,.065f,.37f)
+                    wrist=elbow!!+V(0f,0f,ll)
+                    elbow!! // direct elbow constraint is handled below
+                }
+                "home_wall"->V(sign*.24f,1.27f,.43f)
+                "home_squat"->shoulder+V(sign*.10f,-.06f,.42f)
+                "home_goblet","home_kbsquat"->transform(m[1],pelvis+V(sign*.075f,.30f,.24f))
+                "home_lunge"->shoulder+V(sign*.10f,-.40f,.04f)
+                "home_bridge"->shoulder+V(sign*.18f,-.015f,.40f)
+                "home_hinge"->transform(m[1],pelvis+V(sign*.17f,.02f,.12f))
+                "home_deadbug"->{
+                    val a=rad(90f*alternating)
+                    shoulder+V(sign*.055f,cos(a),-sin(a)).unit()*(ul+ll-.012f)
+                }
+                "home_y"->{
+                    val a=rad(35f)
+                    shoulder+V(sign*sin(a),.035f+.10f*t,cos(a)).unit()*(ul+ll-.018f)
+                }
+                "home_w"->{
+                    elbow=shoulder+V(sign*.90f,.03f+.12f*t,-.26f).unit()*ul
+                    wrist=elbow!!+V(sign*.05f,.10f*t,.99f).unit()*ll
+                    wrist!!
+                }
+                "home_calf"->shoulder+V(sign*.06f,-.45f,.06f)
+                "home_march","home_walk"->{
+                    val a=rad(24f)*sin(phase)
+                    elbow=shoulder+V(sign*.055f,-cos(a),sin(a)).unit()*ul
+                    wrist=elbow!!+V(0f,-.65f,.76f).unit()*ll
+                    wrist!!
+                }
+                "home_jack"->{
+                    val a=rad(160f*t)
+                    val d=V(sign*sin(a),-cos(a),.055f).unit()
+                    elbow=shoulder+d*ul;wrist=elbow!!+d*ll;wrist!!
+                }
+                "home_rope"->{
+                    elbow=shoulder+V(sign*.22f,-.96f,0f).unit()*ul
+                    wrist=elbow!!+V(sign*.65f,-.23f,.46f+.12f*cos(phase)).unit()*ll
+                    wrist!!
+                }
+                "home_floorpress","home_dbbench"->{
+                    bias=V(sign,-.75f,0f)
+                    shoulder+mix(V(sign*.14f,.10f,.09f),V(sign*.06f,.43f,.035f),t)
+                }
+                "home_dbrow"->{
+                    if(side==0){
+                        bias=V(.13f,.45f,-1f)
+                        shoulder+mix(V(.07f,-.44f,.03f),V(.06f,-.18f,-.20f),t)
+                    }else{
+                        bias=V(-1f,-.4f,0f)
+                        V(-.16f,.72f,.09f)
+                    }
+                }
+                "home_rdl"->shoulder+V(sign*.065f,-.46f,.02f)
+                "home_dbpress"->{
+                    bias=V(sign,-.7f,0f)
+                    shoulder+mix(V(sign*.13f,.065f,.07f),V(sign*.06f,.45f,.06f),t)
+                }
+                "home_dbcurl","home_bandcurl"->{
+                    elbow=shoulder+V(sign*.055f,-1f,0f).unit()*ul
+                    val a=rad(9f+125f*t)
+                    wrist=elbow!!+V(0f,-cos(a),sin(a)).unit()*ll
+                    wrist!!
+                }
+                "home_bandrow"->{
+                    bias=V(sign*.45f,-.30f,-1f)
+                    shoulder+mix(V(-sign*.035f,-.17f,.43f),V(sign*.025f,-.25f,.05f),t)
+                }
+                "home_pullup"->{
+                    bias=V(sign,-1f,0f)
+                    V(sign*.31f,2.00f,.10f)
+                }
+                else->shoulder+V(sign*.08f,-.45f,.05f)
+            }
+            if(elbow==null || wrist==null){
+                val solved=solve(shoulder,target,ul,ll,bias);elbow=solved.first;wrist=solved.second
+            }else if(id=="home_plank"){
+                // Make elbow contact reachable without extending the humerus.
+                elbow=shoulder+(elbow!!-shoulder).unit()*ul
+                wrist=elbow!!+V(0f,0f,ll)
+            }
+            val e=requireNotNull(elbow);val w=requireNotNull(wrist)
+            m[u]=around(joints[u],shoulder,rotation(ur,e-shoulder))
+            m[l]=around(joints[l],e,rotation(lr,w-e))
+            hands.add(w+(w-e).unit()*.045f)
+
+            val thigh=6+side*3;val shin=thigh+1;val foot=thigh+2
+            val hip=transform(m[0],joints[thigh]);val restAnkle=joints[foot]
+            val tr=joints[shin]-joints[thigh];val sr=restAnkle-joints[shin]
+            val tl=tr.len();val sl=sr.len()
+            var kbias=V(0f,0f,1f)
+            var knee:V?=null;var ankle:V?=null
+            var footAngle=0f
+            val desired=when {
+                push||plank->{
+                    kbias=V(0f,-1f,0f);footAngle=65f
+                    V(sign*.12f,.13f,-.86f)
+                }
+                prone->{
+                    footAngle=90f
+                    knee=hip+V(0f,0f,-1f)*tl
+                    ankle=knee!!+V(0f,0f,-1f)*sl;ankle!!
+                }
+                id=="home_bridge"||id=="home_floorpress"||id=="home_dbbench"->{
+                    kbias=V(0f,1f,0f)
+                    V(sign*.19f,restAnkle.y,if(id=="home_dbbench").60f else .49f)
+                }
+                id=="home_deadbug"->{
+                    val a=rad(80f*(1-alternating))
+                    val direction=V(0f,cos(a),sin(a)).unit()
+                    knee=hip+direction*tl
+                    val b=rad(90f-65f*alternating)
+                    ankle=knee!!+V(0f,cos(b),sin(b)).unit()*sl
+                    footAngle=-75f*alternating;ankle!!
+                }
+                squat->restAnkle
+                id=="home_lunge"->V(restAnkle.x,restAnkle.y,if(side==0).35f else -.37f)
+                hinge->restAnkle
+                id=="home_wall"->V(restAnkle.x,restAnkle.y,-.10f)
+                id=="home_calf"->{
+                    footAngle=24f*t
+                    val fr=matrix().apply{Matrix.rotateM(this,0,footAngle,1f,0f,0f)}
+                    val toe=V(0f,-.04f,.11f)
+                    restAnkle+toe-direction(fr,toe)
+                }
+                gait->{
+                    val step=sin(phase)
+                    val lift=if(id=="home_march").26f else .11f
+                    V(restAnkle.x,restAnkle.y+max(0f,step)*lift,restAnkle.z+cos(phase)*if(id=="home_march").12f else .24f)
+                }
+                id=="home_jack"->V(sign*(.17f+.20f*t),restAnkle.y+.065f*abs(sin(cycle)),restAnkle.z)
+                id=="home_rope"->restAnkle+V(0f,.065f*abs(sin(cycle)),0f)
+                seated->{
+                    kbias=V(0f,1f,0f);V(sign*.18f,.10f,.49f)
+                }
+                id=="home_pullup"->restAnkle+(root-pelvis)+V(0f,.03f,-.07f)
+                else->restAnkle
+            }
+            if(knee==null||ankle==null){
+                val solved=solve(hip,desired,tl,sl,kbias);knee=solved.first;ankle=solved.second
+            }
+            val k=requireNotNull(knee);val a=requireNotNull(ankle)
+            m[thigh]=around(joints[thigh],hip,rotation(tr,k-hip))
+            m[shin]=around(joints[shin],k,rotation(sr,a-k))
+            val fr=matrix().apply{Matrix.rotateM(this,0,footAngle,1f,0f,0f)}
+            m[foot]=around(restAnkle,a,fr)
+        }
+        return m to hands
+    }
+
+    private fun homeEquipment(m:List<FloatArray>,left:V,right:V){
+        val center=(left+right)*.5f
+        when(exercise){
+            "home_wall"->box(V(0f,.94f,.49f),V(1.1f,1.88f,.075f),metal)
+            "home_floorpress","home_dbbench","home_dbpress","home_dbcurl","home_rdl"->{dumbbell(left);dumbbell(right)}
+            "home_dbrow"->dumbbell(left)
+            "home_goblet"->dumbbell(center)
+            "home_kbsquat"->{
+                rod(left,right,.018f,metal)
+                val weight=center+V(0f,-.11f,0f)
+                jointCap(weight,.085f)
+                rod(left,weight+V(.05f,.02f,0f),.016f,metal)
+                rod(right,weight+V(-.05f,.02f,0f),.016f,metal)
+            }
+            "home_bandrow","home_bandcurl"->{
+                val band=floatArrayOf(.39f,.75f,.20f)
+                for(side in 0..1){
+                    val foot=6+side*3+2;val hand=if(side==0)left else right
+                    val anchor=transform(m[foot],joints[foot]+V(0f,-.025f,.10f))
+                    rod(anchor,hand,.009f,band)
+                }
+            }
+            "home_pullup"->{
+                rod(V(-.63f,2.045f,.10f),V(.63f,2.045f,.10f),.019f,metal)
+                for(s in listOf(-1f,1f)){
+                    box(V(s*.63f,1.03f,.10f),V(.060f,2.06f,.060f),metal)
+                    box(V(s*.63f,.035f,.10f),V(.10f,.07f,.70f),metal)
+                }
+            }
+            "home_rope"->{
+                rod(left-V(0f,.045f,0f),left+V(0f,.045f,0f),.016f,metal)
+                rod(right-V(0f,.045f,0f),right+V(0f,.045f,0f),.016f,metal)
+                val angle=time*2f*PI.toFloat()
+                val cord=floatArrayOf(.70f,.84f,.32f)
+                var prev=left
+                for(i in 1..24){
+                    val a=PI.toFloat()*i/24f
+                    val p=mix(left,right,i/24f)+V(0f,1.03f*sin(a)*cos(angle),1.03f*sin(a)*sin(angle))
+                    rod(prev,p,.006f,cord);prev=p
+                }
+            }
+        }
+        if(exercise=="home_dbbench")seat(m[0],m[1])
+        if(exercise in MotionCatalog.floorIds)box(V(0f,.002f,0f),V(.82f,.008f,2.0f),dark)
     }
 
     private fun dumbbell(hand:V){
@@ -702,6 +971,9 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                     if(uExercise==12)h=step(0.16,x)*step(x,0.30)*step(1.30,y)*step(y,1.48)*step(z,0.035);
                     if(uExercise==13)h=step(0.035,x)*step(x,0.18)*step(1.34,y)*step(y,1.51)*step(z,0.035);
                     if(uExercise==14)h=arms*step(0.035,z)*step(x,0.38)*step(1.18,y)*step(y,1.39);
+                    if(uExercise==15)h=step(x,0.16)*step(0.94,y)*step(y,1.22)*smoothstep(0.02,0.09,z);
+                    if(uExercise==16)h=step(x,0.23)*step(0.72,y)*step(y,1.02)*step(z,0.0);
+                    if(uExercise==17)h=step(0.06,x)*step(x,0.22)*step(0.95,y)*step(y,1.22)*step(z,0.015);
                     base=mix(base,vec3(0.49,0.87,0.23),h);
                     float shorts=step(0.74,y)*step(y,0.99)*step(x,0.27);
                     float shoes=step(y,0.085);

@@ -134,10 +134,12 @@ class AtlasFitTest {
     }
 
     @Test fun motionCatalogCoversAllThreeGymSheetsWithoutClaimingUnsupportedMovements() {
-        assertEquals(25,MotionCatalog.ids.size)
+        assertEquals(51,MotionCatalog.ids.size)
         assertTrue(listOf(Workout.A,Workout.B,Workout.C).flatMap { it.exercises }.all { MotionCatalog.supports(ExerciseGuides[it].id) })
         assertTrue(MotionCatalog.supports("squat"))
-        assertTrue(!MotionCatalog.supports("home_pushup"))
+        assertTrue(FlexibleCatalog.entries.all { MotionCatalog.supports(it.guide.id) })
+        assertTrue(!MotionCatalog.supports("mobility"))
+        assertEquals(26,MotionCatalog.homeIds.size)
         assertTrue(MotionCatalog.ids.all { MotionCatalog.muscle(it)>0 })
         assertTrue(MotionCatalog.ids.all { id->ExerciseGuides.exercises.any { ExerciseGuides[it].id==id } })
     }

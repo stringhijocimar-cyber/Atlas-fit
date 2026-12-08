@@ -79,3 +79,6 @@ Visualizador 3D com trajetórias dedicadas para todos os nove exercícios da fic
 
 ### 4.3 — Motion Pro / Fichas B e C
 Mais 15 exercícios tridimensionais: extensora, leg press horizontal, flexoras sentada e deitada, adutora, panturrilha sentada, puxada alta, três remadas, fly inverso, encolhimento, rosca martelo, Scott e bicicleta. 25 movimentos únicos das fichas A/B/C; equipamentos e regiões musculares ilustrativos. Controles e poses originais mantidos. Ainda não há validação biomecânica ou visual em dispositivo; os exercícios de casa/calistenia, mobilidade e pesos livres genéricos não têm animação 3D própria.
+
+### 4.4 — Motion Pro / Casa e calistenia
+26 trajetórias domésticas específicas com modelo 3D, equipamentos ilustrativos quando aplicáveis e controles de reprodução. Total: 51 dos 53 registros da biblioteca, com mobilidade e pesos livres genéricos excluídos por não representarem exercícios únicos. Poses originais das fichas A/B/C preservadas. As novas animações são demonstrações aproximadas; testes de cobertura não validam qualidade visual, contato ou biomecânica. Links de busca de vídeos domésticos continuam não verificados.
