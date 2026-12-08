@@ -1,0 +1,18 @@
+name: Publish STRONGHI 4.8 installer
+on:
+  push:
+    branches: [stronghi-4.8-release-publish]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and publish the signed installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/atlas-fit.apk" -o atlas-fit.apk
+          echo '5ea6bb58aa91228e6238f4ab081eddb48a717902779b8779fb67d575665c3405  atlas-fit.apk' | sha256sum -c -
+          gh release create stronghi-4.8-android atlas-fit.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title 'STRONGHI 4.8 para Android' --notes 'Transição contínua entre início e fim no modelo 3D interativo da elevação frontal com halteres, do fly de pegada neutra e do supino inclinado. Instalador assinado para Android 8.0 ou superior.'
