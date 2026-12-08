@@ -170,15 +170,15 @@ class MainActivity : Activity() {
         if (page in setOf("workout", "exercise", "guide", "session", "bioForm", "dailyControl", "insights", "photos") && onBack != null) {
             button(mast, "Voltar", compact = true, action = onBack).contentDescription = "Voltar"
         }
-        val brand = TextView(this).apply {
-            text = "S"; textSize = 21f; typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-            setTextColor(backgroundColor); gravity = Gravity.CENTER; background = surface(accentColor, 12)
+        val brand = BrandMark(this).apply {
+            contentDescription="Símbolo STRONGHI"
+            background=surface(backgroundColor,12,outlineColor)
         }
         mast.addView(brand, LinearLayout.LayoutParams(dp(38),dp(38)).apply { marginEnd=dp(10) })
         val brandText=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         mast.addView(brandText,LinearLayout.LayoutParams(0,-2,1f))
         line(brandText,"STRONGHI",16,bold=true).apply { letterSpacing=.09f; setPadding(0,0,0,0) }
-        line(brandText,"HEALTH · STRENGTH · PERFORMANCE",8,mutedColor).apply { letterSpacing=.1f; setPadding(0,0,0,0) }
+        line(brandText,"HEALTH · STRENGTH · PERFORMANCE",8,accentColor).apply { letterSpacing=.1f; setPadding(0,0,0,0) }
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         line(mast, "v$version", 11, mutedColor).apply {
             background=surface(panelColor,10,outlineColor); setPadding(dp(8),dp(5),dp(8),dp(5))
@@ -192,7 +192,8 @@ class MainActivity : Activity() {
     }
 
     private fun dashboard() {
-        val page = screen("dashboard", "Meu projeto corporal", null)
+        val page = screen("dashboard", "Sua evolução", null)
+        line(page,"Sua força. Sua melhor versão.",15,mutedColor)
         line(page,LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, dd 'de' MMMM",ptBr)),13,mutedColor)
         val today=LocalDate.now()
         val planned=store.planned(today)
@@ -210,13 +211,13 @@ class MainActivity : Activity() {
         button(coach,"Avaliação e plano personalizado",primary=true,action=planner::show)
         button(coach,"Guia de treino e alimentação",action={ fuel.show() })
         insights.overview(page)
-        section(page,"Explore")
+        section(page,"Seu ecossistema STRONGHI")
         val items=listOf(
             Triple("bio","Bioimpedância",bio::show),
             Triple("control","Metas e hábitos",control::show),
             Triple("photos","Fotos corporais",insights::photos),
-            Triple("dashboard","Análise completa",insights::show),
-            Triple("report","Histórico de treinos",::report),
+            Triple("dashboard","Evolution · análise corporal",insights::show),
+            Triple("report","Training · histórico",::report),
             Triple("pdf","Analytics · relatório completo",analytics::show),
             Triple("control","Fuel · nutrição e recuperação",{ fuel.show() }),
             Triple("home","Coach · objetivos",planner::show)
@@ -232,7 +233,7 @@ class MainActivity : Activity() {
         val tile=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(12),dp(12),dp(12),dp(12))
-            background=android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x30b6f670),surface(panelColor,20,outlineColor),null)
+            background=android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x30c7ff4a),surface(panelColor,20,outlineColor),null)
             isFocusable=true
             contentDescription=label
             addView(TabIcon(this@MainActivity,icon,accentColor),LinearLayout.LayoutParams(dp(25),dp(25)))

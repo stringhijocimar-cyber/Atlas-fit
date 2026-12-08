@@ -33,9 +33,38 @@ internal class StronghiEducation(private val ui:MainActivity) {
         block(page,"01 · Treinamento",g.training)
         block(page,"02 · Alimentação diária",g.nutrition)
         ui.section(page,"Nutrição em torno do treino")
-        block(page,"PRÉ · Energia e conforto","1–3 h antes, conforme tolerância: arroz com frango ou iogurte com aveia e fruta. Se o intervalo for curto, uma banana ou lanche leve pode ser suficiente. Evite refeições volumosas se causam náusea.")
-        block(page,"DURANTE · Hidratação","Em musculação habitual de 20–60 min, água costuma ser suficiente. Beba conforme sede, temperatura e suor. Carboidrato durante o treino pode ser útil em sessões prolongadas e intensas; não é necessário para toda sessão. Não force consumo excessivo de água.")
-        block(page,"PÓS · Recuperação","Nas horas seguintes, combine proteína e carboidrato: arroz, feijão, ovos ou frango e legumes; ou iogurte com fruta e aveia. A ingestão total do dia importa mais que uma janela rígida de minutos.")
+        val timing=ui.card(page)
+        val phases=listOf("Pré-treino","Durante","Pós-treino")
+        val nav=ui.row(timing)
+        val panel=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL }
+        val tabs=mutableListOf<android.widget.Button>()
+        fun renderPhase(index:Int){
+            panel.removeAllViews()
+            tabs.forEachIndexed { i,button ->
+                button.setTextColor(if(i==index)backgroundColor else accentColor)
+                button.background=ui.surface(if(i==index)accentColor else panelColor,16,outlineColor)
+                button.isSelected=i==index
+            }
+            panel.addView(FuelArt(ui,index),LinearLayout.LayoutParams(-1,ui.dp(170)))
+            val title=listOf("Energia e conforto","Hidratação e desempenho","Recuperação muscular")[index]
+            val descriptions=listOf(
+                "1–3 h antes, conforme tolerância. Refeições maiores podem exigir mais tempo. Evite refeições volumosas se causam náusea.",
+                "Água costuma bastar para sessões habituais de musculação de 20–60 min. Ajuste pela sede, temperatura e suor; não force ingestão excessiva.",
+                "Nas horas seguintes, combine proteína e carboidrato. O total diário importa mais que uma janela rígida."
+            )
+            val examples=listOf(
+                listOf("Banana + aveia + iogurte","Arroz + frango + legumes","Pão integral + ovos"),
+                listOf("Água durante o treino habitual","Em treinos prolongados e intensos: avaliar carboidratos e eletrólitos individualmente"),
+                listOf("Frango + arroz + feijão + vegetais","Ovos + batata","Iogurte + fruta + aveia")
+            )
+            ui.line(panel,title,20,bold=true)
+            examples[index].forEach { ui.line(panel,"•  "+it,15) }
+            ui.line(panel,descriptions[index],14,mutedColor)
+            ui.line(panel,"Ilustração de exemplos alimentares, não porções prescritas.",12,mutedColor)
+        }
+        phases.forEachIndexed { i,label->tabs.add(ui.button(nav,label,weighted=true,compact=true){renderPhase(i)}) }
+        timing.addView(panel)
+        renderPhase(0)
         block(page,"Prato do dia","Fontes proteicas: ovos, peixe, frango, iogurte, tofu, feijão. Energia: arroz, batata, aveia, frutas. Fibras: feijão, hortaliças, frutas e grãos integrais. Gorduras: azeite e castanhas. Ajuste por tolerância e condições clínicas.")
         block(page,"Sono e recuperação","Para a maioria dos adultos, 7–9 h de sono é uma referência útil. Inclua descanso, mantenha horários regulares e reduza a intensidade se a recuperação estiver ruim. Dor articular ou sintomas novos não devem ser ignorados.")
         block(page,"Como medir resultados",g.check)

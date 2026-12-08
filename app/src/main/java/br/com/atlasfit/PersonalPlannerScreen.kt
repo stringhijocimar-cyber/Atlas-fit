@@ -67,7 +67,8 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         ui.line(page,"Planejamento personalizado por regras locais. Não é IA generativa nem avaliação clínica. As fichas A/B/C originais permanecem disponíveis.",14,mutedColor)
         val old=ui.store.objectPref("personalProfile")
         val form=ui.card(page)
-        ui.section(form,"01 · Escolha seu objetivo")
+        ui.section(form,"01 · Sua próxima evolução")
+        ui.line(form,"Selecione o caminho que combina com você.",14,mutedColor)
         var selectedGoal=old.optInt("goal").coerceIn(0,3)
         val goalGrid=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL;form.addView(this) }
         val goalDetail=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL;form.addView(this) }
@@ -87,7 +88,8 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
                     }
                     row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(ui.dp(3),ui.dp(3),ui.dp(3),ui.dp(3)) })
                     val ex=ExerciseGuides.exercises.first { ExerciseGuides[it].id==g.art }
-                    tile.addView(ExerciseArt.phase(ui,ExerciseGuides[ex],true),LinearLayout.LayoutParams(-1,ui.dp(116)))
+                    tile.addView(ExerciseArt.phase(ui,ExerciseGuides[ex],true),LinearLayout.LayoutParams(-1,ui.dp(132)))
+                    ui.line(tile,if(id==selectedGoal)"●  SELECIONADO" else "0"+(id+1)+"  /  OBJETIVO",10,if(id==selectedGoal)accentColor else mutedColor,bold=true)
                     ui.line(tile,g.title,15,if(id==selectedGoal)accentColor else android.graphics.Color.WHITE,bold=true)
                     ui.line(tile,g.short,12,mutedColor)
                 }

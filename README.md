@@ -82,3 +82,6 @@ Mais 15 exercícios tridimensionais: extensora, leg press horizontal, flexoras s
 
 ### 4.4 — Motion Pro / Casa e calistenia
 26 trajetórias domésticas específicas com modelo 3D, equipamentos ilustrativos quando aplicáveis e controles de reprodução. Total: 51 dos 53 registros da biblioteca, com mobilidade e pesos livres genéricos excluídos por não representarem exercícios únicos. Poses originais das fichas A/B/C preservadas. As novas animações são demonstrações aproximadas; testes de cobertura não validam qualidade visual, contato ou biomecânica. Links de busca de vídeos domésticos continuam não verificados.
+
+### 4.5 — Identidade STRONGHI
+Símbolo geométrico consistente no cabeçalho e ícone, slogan e nomenclatura dos módulos. Objetivos com cartões maiores e seleção explícita. Fuel com abas pré/durante/pós e ilustrações alimentares próprias offline (não são as fotografias das referências). Mantém as 51 animações da versão 4.4 e armazenamento existente.
