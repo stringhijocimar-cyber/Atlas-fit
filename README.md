@@ -67,3 +67,6 @@ As seis demonstrações contínuas retornam à arte anatômica original (sem bon
 
 ### 3.4 — Atlas 3D
 Visualizador OpenGL ES 2.0, malha humana MakeHuman CC0 com 13.380 vértices, 26.756 triângulos, deformação por pesos de esqueleto e câmera orbitável. Primeiros exercícios: tríceps pulley, elevação frontal e agachamento. A sinalização muscular é regional aproximada e as animações são didáticas, não captura de movimento. Arte original e vídeos permanecem disponíveis. Créditos em assets/anatomy/LICENSE.txt.
+
+## STRONGHI 4.0
+Nova identidade (Strong + Stringhi), mesmo applicationId e armazenamento. Coach com seleção visual de objetivo, Fuel com conteúdo educacional local e Analytics com relatório por período e gráficos PDF. Mantidos backups, histórico e visualizador 3D. Nome comercial sem pesquisa de registro de marca. Não é avaliação clínica nem IA generativa.

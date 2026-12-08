@@ -51,7 +51,7 @@ internal object PersonalPlanner {
     }
 }
 internal class PersonalPlannerScreen(private val ui:MainActivity) {
-    private val goals=listOf("Recomposição / definição","Hipertrofia","Força","Condicionamento")
+    private val goals=StronghiEducation.goals.map { it.title }
     private val priorities=listOf("Equilibrado","Peitoral","Costas","Pernas","Ombros")
     private fun select(parent:LinearLayout,label:String,values:List<String>,selected:Int=0):Spinner {
         ui.line(parent,label,14,mutedColor,bold=true)
@@ -63,17 +63,48 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         }
     }
     fun show() {
-        val page=ui.screen("planner","Atlas Coach")
+        val page=ui.screen("planner","STRONGHI Coach")
         ui.line(page,"Planejamento personalizado por regras locais. Não é IA generativa nem avaliação clínica. As fichas A/B/C originais permanecem disponíveis.",14,mutedColor)
         val old=ui.store.objectPref("personalProfile")
         val form=ui.card(page)
-        val goal=select(form,"Qual é seu objetivo?",goals,old.optInt("goal"))
+        ui.section(form,"01 · Escolha seu objetivo")
+        var selectedGoal=old.optInt("goal").coerceIn(0,3)
+        val goalGrid=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL;form.addView(this) }
+        val goalDetail=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL;form.addView(this) }
+        fun renderGoals() {
+            goalGrid.removeAllViews();goalDetail.removeAllViews()
+            StronghiEducation.goals.chunked(2).forEachIndexed { rowIndex, choices ->
+                val row=ui.row(goalGrid)
+                choices.forEachIndexed { index,g ->
+                    val id=rowIndex*2+index
+                    val tile=LinearLayout(ui).apply {
+                        orientation=LinearLayout.VERTICAL
+                        setPadding(ui.dp(10),ui.dp(10),ui.dp(10),ui.dp(10))
+                        background=ui.surface(panelColor,18,if(id==selectedGoal)accentColor else outlineColor)
+                        isFocusable=true;isSelected=id==selectedGoal
+                        contentDescription=g.title
+                        setOnClickListener { selectedGoal=id;renderGoals() }
+                    }
+                    row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(ui.dp(3),ui.dp(3),ui.dp(3),ui.dp(3)) })
+                    val ex=ExerciseGuides.exercises.first { ExerciseGuides[it].id==g.art }
+                    tile.addView(ExerciseArt.phase(ui,ExerciseGuides[ex],true),LinearLayout.LayoutParams(-1,ui.dp(116)))
+                    ui.line(tile,g.title,15,if(id==selectedGoal)accentColor else android.graphics.Color.WHITE,bold=true)
+                    ui.line(tile,g.short,12,mutedColor)
+                }
+            }
+            val g=StronghiEducation.goals[selectedGoal]
+            ui.line(goalDetail,g.strategy,14)
+            ui.button(goalDetail,"Como atingir este objetivo") { ui.openFuel(selectedGoal) }
+        }
+        renderGoals()
+        ui.section(form,"02 · Sua rotina")
         val days=select(form,"Dias disponíveis por semana",listOf("2","3","4","5"),old.optInt("days",3)-2)
         val mins=select(form,"Tempo por sessão",listOf("20 min","30 min","45 min","60 min"),old.optInt("minutesIndex",1))
         val level=select(form,"Experiência",listOf("Iniciante / retorno","Intermediário","Experiente"),old.optInt("level"))
         val priority=select(form,"Grupo prioritário",priorities,old.optInt("priority"))
         val equip=select(form,"Equipamentos disponíveis",listOf("Academia completa","Academia com máquinas e polias"),old.optInt("equipment"))
         ui.line(form,"O catálogo atual exige academia. Não gera ficha doméstica quando faltam equipamentos.",12,mutedColor)
+        ui.section(form,"03 · Metas corporais (opcionais)")
         val goalsNow=ui.store.controlGoals()
         val fat=ui.field(form,"Meta opcional de gordura (%)",goalsNow.number("fat")?.br().orEmpty())
         val lean=ui.field(form,"Meta opcional de massa magra (kg)",goalsNow.number("lean")?.br().orEmpty())
@@ -91,15 +122,16 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
                 if(value==null || value<=0 || value>(if(key=="fat")99.0 else 250.0)) { field.error="Valor inválido";return@button }
                 obj.put(key,value)
             }
-            val profile=JSONObject().put("goal",goal.selectedItemPosition).put("days",days.selectedItemPosition+2)
+            val profile=JSONObject().put("goal",selectedGoal).put("days",days.selectedItemPosition+2)
                 .put("minutesIndex",mins.selectedItemPosition).put("level",level.selectedItemPosition).put("priority",priority.selectedItemPosition).put("equipment",equip.selectedItemPosition)
-            val plan=PersonalPlanner.generate(goal.selectedItemPosition,days.selectedItemPosition+2,listOf(20,30,45,60)[mins.selectedItemPosition],level.selectedItemPosition,priority.selectedItemPosition,equip.selectedItemPosition)
+            val plan=PersonalPlanner.generate(selectedGoal,days.selectedItemPosition+2,listOf(20,30,45,60)[mins.selectedItemPosition],level.selectedItemPosition,priority.selectedItemPosition,equip.selectedItemPosition)
             preview(start,plan,profile,obj)
         }
     }
     private fun preview(start:LocalDate,plan:List<PersonalDay>,profile:JSONObject,goals:JSONObject) {
         val page=ui.screen("planner","Seu plano",::show)
         ui.line(page,"${this.goals[profile.optInt("goal")]} · ${plan.size} dias · foco: ${priorities[profile.optInt("priority")]}",16,accentColor,bold=true)
+        ui.button(page,"Guia alimentar e estratégia deste objetivo") { ui.openFuel(profile.optInt("goal")) }
         ui.line(page,"Comece com cargas confortáveis e 2–3 repetições em reserva. Faça aquecimento e ajuste a amplitude. Prioridade reorganiza a ordem dos exercícios, sem sobrecarregar o grupo.",14,mutedColor)
         for(day in plan) {
             val panel=ui.card(page)

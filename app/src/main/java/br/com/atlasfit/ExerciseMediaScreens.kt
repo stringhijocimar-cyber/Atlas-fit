@@ -50,7 +50,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
 
     private fun threeD(exercise:Exercise,guide:ExerciseGuide) {
         val body=dialogBody()
-        ui.line(body,"ATLAS 3D · MALHA HUMANA ARTICULADA",11,accentColor,bold=true)
+        ui.line(body,"STRONGHI 3D · MALHA HUMANA ARTICULADA",11,accentColor,bold=true)
         val scene=Human3DView(ui,guide.id) { ui.message("Visualizador 3D indisponível neste aparelho. Use a animação original.") }
         body.addView(scene,LinearLayout.LayoutParams(-1,ui.dp(340)))
         ui.line(body,"Arraste para girar · dois dedos para ampliar",13,mutedColor)

@@ -4,7 +4,7 @@
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="false"
         android:icon="@drawable/atlas_icon"
-        android:label="Atlas Fit"
+        android:label="STRONGHI"
         android:theme="@style/AtlasTheme"
         android:usesCleartextTraffic="false">
         <activity

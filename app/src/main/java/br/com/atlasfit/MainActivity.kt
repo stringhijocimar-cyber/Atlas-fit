@@ -27,12 +27,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal val ptBr = Locale.forLanguageTag("pt-BR")
-internal val backgroundColor = Color.rgb(9, 14, 18)
-internal val panelColor = Color.rgb(20, 29, 35)
-internal val accentColor = Color.rgb(182, 246, 112)
-internal val mutedColor = Color.rgb(163, 181, 190)
+internal val backgroundColor = Color.rgb(10, 16, 25)
+internal val panelColor = Color.rgb(22, 32, 45)
+internal val accentColor = Color.rgb(199, 255, 74)
+internal val mutedColor = Color.rgb(170, 183, 199)
 internal val successColor = Color.rgb(108, 229, 189)
-internal val outlineColor = Color.rgb(43, 59, 65)
+internal val outlineColor = Color.rgb(43, 56, 73)
 internal fun LocalDate.br(): String = format(DateTimeFormatter.ofPattern("dd/MM/uuuu", ptBr))
 internal fun Double.br(): String = java.text.NumberFormat.getNumberInstance(ptBr).apply {
     isGroupingUsed = false
@@ -45,6 +45,11 @@ class MainActivity : Activity() {
     private val control by lazy { ControlScreen(this) }
     private val insights by lazy { InsightsScreen(this) }
     private val planner by lazy { PersonalPlannerScreen(this) }
+    private val analytics by lazy { StronghiReport(this) }
+    private val fuel by lazy { StronghiEducation(this) }
+    internal fun openCoach() { planner.show() }
+    internal fun openFuel(goal:Int? = null) { fuel.show(goal) }
+    internal fun openAnalytics() { analytics.show() }
     private val training by lazy { ExerciseScreens(this) }
     private lateinit var content: LinearLayout
     private var back: (() -> Unit)? = null
@@ -69,6 +74,8 @@ class MainActivity : Activity() {
             "insights", "photos" -> insights.show()
             "home" -> home()
             "planner" -> planner.show()
+            "analytics" -> analytics.show()
+            "fuel" -> fuel.show()
             else -> dashboard()
         }
     }
@@ -123,7 +130,7 @@ class MainActivity : Activity() {
             "guide", "library", "session", "report", "planner" -> "home"
             "bioForm" -> "bio"
             "dailyControl" -> "control"
-            "insights", "photos" -> "dashboard"
+            "insights", "photos", "analytics", "fuel" -> "dashboard"
             else -> page
         }
         val tabs = listOf(
@@ -164,14 +171,14 @@ class MainActivity : Activity() {
             button(mast, "Voltar", compact = true, action = onBack).contentDescription = "Voltar"
         }
         val brand = TextView(this).apply {
-            text = "A"; textSize = 21f; typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+            text = "S"; textSize = 21f; typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
             setTextColor(backgroundColor); gravity = Gravity.CENTER; background = surface(accentColor, 12)
         }
         mast.addView(brand, LinearLayout.LayoutParams(dp(38),dp(38)).apply { marginEnd=dp(10) })
         val brandText=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         mast.addView(brandText,LinearLayout.LayoutParams(0,-2,1f))
-        line(brandText,"ATLAS FIT",16,bold=true).apply { letterSpacing=.09f; setPadding(0,0,0,0) }
-        line(brandText,"PERFORMANCE & SAÚDE",9,mutedColor).apply { letterSpacing=.1f; setPadding(0,0,0,0) }
+        line(brandText,"STRONGHI",16,bold=true).apply { letterSpacing=.09f; setPadding(0,0,0,0) }
+        line(brandText,"HEALTH · STRENGTH · PERFORMANCE",8,mutedColor).apply { letterSpacing=.1f; setPadding(0,0,0,0) }
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         line(mast, "v$version", 11, mutedColor).apply {
             background=surface(panelColor,10,outlineColor); setPadding(dp(8),dp(5),dp(8),dp(5))
@@ -197,10 +204,11 @@ class MainActivity : Activity() {
         button(actions,"Treinar",weighted=true,primary=true,action=::home)
         button(actions,"Registrar dia",weighted=true,action=control::registerToday)
         val coach=card(page,highlighted=true)
-        line(coach,"ATLAS COACH",11,accentColor,bold=true).letterSpacing=.12f
+        line(coach,"STRONGHI COACH",11,accentColor,bold=true).letterSpacing=.12f
         line(coach,"Treino feito para seu objetivo",21,bold=true)
         line(coach,"Escolha sua meta, experiência, dias e equipamentos.",14,mutedColor)
-        button(coach,"Montar meu treino",primary=true,action=planner::show)
+        button(coach,"Avaliação e plano personalizado",primary=true,action=planner::show)
+        button(coach,"Guia de treino e alimentação",action={ fuel.show() })
         insights.overview(page)
         section(page,"Explore")
         val items=listOf(
@@ -209,7 +217,9 @@ class MainActivity : Activity() {
             Triple("photos","Fotos corporais",insights::photos),
             Triple("dashboard","Análise completa",insights::show),
             Triple("report","Histórico de treinos",::report),
-            Triple("pdf","Relatório PDF",insights::reportPicker)
+            Triple("pdf","Analytics · relatório completo",analytics::show),
+            Triple("control","Fuel · nutrição e recuperação",{ fuel.show() }),
+            Triple("home","Coach · objetivos",planner::show)
         )
         for (pair in items.chunked(2)) {
             val group=row(page)
@@ -250,7 +260,7 @@ class MainActivity : Activity() {
             items.firstOrNull()?.let { exercise -> split.addView(ExerciseArt.phase(this, ExerciseGuides[exercise], end = true), LinearLayout.LayoutParams(dp(106), dp(106))) }
             button(hero, "Abrir ficha  ›", primary = true) { workout(heroPlan, full, date) }
         }
-        button(page, "Atlas Coach · montar treino", primary = true, action = planner::show)
+        button(page, "STRONGHI Coach · montar treino", primary = true, action = planner::show)
         button(page, "Projeto corporal · metas e consistência", action = control::show)
         val shortcut = row(page)
         button(shortcut, "Biblioteca visual", weighted = true, action = training::library)
@@ -481,7 +491,7 @@ class MainActivity : Activity() {
     internal fun card(parent: LinearLayout, highlighted: Boolean = false): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(14), dp(12), dp(14), dp(12))
-        background = if (highlighted) surface(0xff253b2a.toInt(), 24, 0xff405c39.toInt(), 0xff182622.toInt())
+        background = if (highlighted) surface(0xff253c2a.toInt(), 24, 0xff53683b.toInt(), 0xff15212d.toInt())
             else surface(panelColor, 22, outlineColor)
         parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(5)
@@ -506,7 +516,7 @@ class MainActivity : Activity() {
             setTextColor(if (primary) backgroundColor else Color.WHITE)
             background = android.graphics.drawable.RippleDrawable(
                 ColorStateList.valueOf(0x30b6f670), if (primary) surface(accentColor, 16)
-                else surface(0xff27353b.toInt(), 16, outlineColor), null
+                else surface(0xff263445.toInt(), 16, outlineColor), null
             )
             stateListAnimator = null
             setOnClickListener { action() }
@@ -529,7 +539,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setHintTextColor(mutedColor)
             minHeight=dp(50)
-            background=surface(0xff111b20.toInt(),14,outlineColor)
+            background=surface(0xff101a27.toInt(),14,outlineColor)
             setPadding(dp(12),dp(9),dp(12),dp(9))
             val type = if (!numeric) InputType.TYPE_CLASS_TEXT else InputType.TYPE_CLASS_NUMBER or
                 (if (decimals) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
@@ -550,7 +560,7 @@ class MainActivity : Activity() {
         if (requestCode == BioScreen.IMPORT_REQUEST && resultCode == RESULT_OK) {
             data?.data?.let(bio::importFile)
         } else if (resultCode == RESULT_OK) {
-            data?.data?.let { if (requestCode in 80..89) insights.document(requestCode, it) else control.document(requestCode, it) }
+            data?.data?.let { if (requestCode == 91) analytics.export(it) else if (requestCode in 80..89) insights.document(requestCode, it) else control.document(requestCode, it) }
         }
     }
 }

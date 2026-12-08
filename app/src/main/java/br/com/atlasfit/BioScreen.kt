@@ -42,6 +42,8 @@ internal class BioScreen(private val ui: MainActivity) {
         val page = ui.screen("bio", "Bioimpedância")
         ui.line(page, "Compare as avaliações por data. A leitura pode variar entre equipamentos e com a hidratação.", 15, mutedColor)
         ui.button(page, "Registrar avaliação") { form(null) }
+        ui.button(page,"Avaliação de objetivos · STRONGHI Coach",primary=true) { ui.openCoach() }
+        ui.button(page,"Relatório analítico completo") { ui.openAnalytics() }
         ui.button(page, "Importar histórico de avaliações") { openFile() }
         val entries = ui.store.assessments()
         if (entries.isEmpty()) {

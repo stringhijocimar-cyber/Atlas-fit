@@ -97,7 +97,7 @@ internal class InsightsScreen(private val ui: MainActivity) {
         val today=ui.store.dailyControls().firstOrNull { it.optString("date")==now.toString() }
         ui.line(activity,if(today==null) "Registro diário ainda não preenchido." else "Registro diário disponível.",13,mutedColor)
     }
-    fun reportPicker() { pick(83,"application/pdf",true) }
+    fun reportPicker() { ui.openAnalytics() }
     fun homeSummary(page:LinearLayout) {
         val card = ui.card(page, highlighted=true)
         ui.line(card,"Painel de evolução",20,bold=true)
@@ -175,7 +175,7 @@ internal class InsightsScreen(private val ui: MainActivity) {
         if(mass.size>=2 && mass.last().second<mass.first().second) ui.line(panel,"Massa magra estimada menor: revise condições de medição, alimentação e recuperação.",14)
         ui.line(panel,"Tendências são regras locais, não IA clínica. Dados ausentes não significam normalidade.",13,mutedColor)
         ui.button(page,"Galeria privada de fotos") { photos() }
-        ui.button(page,"Exportar relatório PDF") { pick(83,"application/pdf",true) }
+        ui.button(page,"STRONGHI Analytics · relatório completo") { ui.openAnalytics() }
     }
     fun choosePlan(date:LocalDate, done:()->Unit) {
         val values=listOf("DEFAULT","REST","A","B","C","CARDIO","PESOS")
