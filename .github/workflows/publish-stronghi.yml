@@ -1,0 +1,18 @@
+name: Publish STRONGHI 4.6 installer
+on:
+  push:
+    branches: [stronghi-4.6-release-publish]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and publish the signed installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/851c62eae59d165ccd6d7ec5e7ad627986454baf/STRONGHI-4.6.apk" -o atlas-fit.apk
+          echo 'ba2b41bb8f1f09d00096a4488fb2de4b70d777bf916d6637f9e851d0b5a3d63b  atlas-fit.apk' | sha256sum -c -
+          gh release create stronghi-4.6-android atlas-fit.apk --repo "$GITHUB_REPOSITORY" --target 851c62eae59d165ccd6d7ec5e7ad627986454baf --latest=false --title 'STRONGHI 4.6 para Android' --notes 'Instalador assinado para Android 8.0 ou superior. Esta versão instala ao lado do aplicativo anterior.'
