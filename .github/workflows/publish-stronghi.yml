@@ -1,0 +1,18 @@
+name: Publish STRONGHI 4.9 installer
+on:
+  push:
+    branches: [stronghi-4.9-release-publish]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and publish the signed installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/atlas-fit.apk" -o atlas-fit.apk
+          echo '56fcc1c63db1ee6e0e397ae5b73f330efe2e2a4068e99fd1710d6e60887cedba  atlas-fit.apk' | sha256sum -c -
+          gh release create stronghi-4.9-android atlas-fit.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title 'STRONGHI 4.9 para Android' --notes 'Personagem remodelado no 3D interativo, com texturas de pele, sombreado muscular e cabelo em volume. Instalador assinado para Android 8.0 ou superior.'
