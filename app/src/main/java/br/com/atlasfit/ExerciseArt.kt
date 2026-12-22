@@ -88,7 +88,12 @@ internal class ExerciseArt(
             override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
         }
 
-        fun phase(context: Context, guide: ExerciseGuide, end: Boolean = false) =
-            ExerciseArt(context, guide.movementPath, 2, if (end) 1 else 0)
+        fun phase(context: Context, guide: ExerciseGuide, end: Boolean = false):ExerciseArt {
+            val path=ExerciseVisuals.asset(context,guide)
+            val art=ExerciseArt(context,path,2)
+            art.setSequence(path,2,ExerciseVisuals.enhanced(context,guide.id))
+            art.frame=if(end)1 else 0
+            return art
+        }
     }
 }

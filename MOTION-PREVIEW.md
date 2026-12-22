@@ -36,3 +36,15 @@ Feedback de homologação: 51/51 animações requerem ajuste visual; pausa, cron
 - Pele em cor natural, textura de normais, materiais separados e iluminação key/fill/rim; equipamento arredondado e normal correta sob escala.
 - Fly: equipamento dedicado com braços articulados, pilha de pesos, apoios e acabamentos; câmera inicial frontal. Não é reprodução fotorrealista da ilustração de referência. As mãos ainda não têm rig de dedos; demais aparelhos mantêm a estrutura anterior.
 - Identificador de teste permanece isolado da 4.7; não mesclar na main.
+
+## 5.0.3 — Fichas técnicas e duas poses realistas
+
+Feedback de Jocimar: retirar o visualizador 3D de todos os exercícios e priorizar imagens de duas fases com o estilo do Fly. A interface não abre mais o 3D nem a interpolação experimental; as poses são imagens independentes exibidas em sequência. Mantidos os controles de pausa, fases e ritmo normal/lento. A versão de teste continua isolada da instalação 4.7.
+
+- Ficha técnica individual para os 53 IDs (inclusive as opções genéricas de mobilidade e pesos). Inclui objetivo/mecanismo, benefícios, preparação, execução, erros e tipo de estímulo. Cardio e estabilidade são distinguidos de hipertrofia.
+- 12 ilustrações anatômicas regionais geradas para o projeto, exibidas conforme o exercício; o verde é localização aproximada, não medição de ativação muscular. As imagens não são fotografias clínicas.
+- As três duplas HD aprovadas (Fly, elevação frontal e supino inclinado) são preservadas sem alterações. Os demais pares novos são ilustrações geradas a partir das referências originais ou das instruções do catálogo.
+- Base original preservada como fallback caso imagens novas estejam ausentes. As poses não são vídeos nem captura de movimento. A revisão visual é preliminar e precisa de homologação prática por um profissional de Educação Física.
+- Referências gerais para o conteúdo técnico: ACSM, [Resistance Training Guidelines Update 2026](https://acsm.org/resistance-training-guidelines-update-2026/); ACE, [Exercise Library](https://www.acefitness.org/resources/everyone/exercise-library/). Textos originais em português; não se trata de prescrição individual.
+- Nesta versão são 50 novas duplas de imagens (26 para casa e 24 para academia/variantes) e as 3 duplas HD aprovadas, totalizando 106 poses. A resolução individual varia de aproximadamente 309 a 887 pixels conforme a origem, sem alegar que todos os arquivos são 887 × 887. Cada par foi checado visualmente para identidade do exercício; ajustes nas articulações, proporções e aparelhos permanecem sujeitos a homologação técnica.
+- Renderizadores 3D não fazem mais parte da interface nem do pacote: classes de visualização e seus modelos/texturas e a sequência experimental de quatro fases foram retirados. O histórico Git mantém as versões de teste anteriores.
