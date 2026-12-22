@@ -32,7 +32,7 @@ internal data class ExerciseDraft(
 ) {
     fun log(exercise: Exercise, previous: ExerciseLog?): ExerciseLog? {
         if (!changed && previous != null) return previous
-        if (exercise.cardio) {
+        if (exercise.timed) {
             return if (cardioDone) ExerciseLog(exercise.name, minutes = minutes.toIntOrNull()) else null
         }
         val results = rounds.mapIndexedNotNull { index, entry ->
@@ -93,3 +93,4 @@ internal class WorkoutDraft(
 
 internal fun clockText(seconds: Long): String =
     String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+

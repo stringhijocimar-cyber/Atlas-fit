@@ -119,7 +119,7 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
     fun saveDailyControl(entry: JSONObject): Boolean = write("dailyControl", dailyControls().filterNot { it.optString("date") == entry.optString("date") } + entry)
     fun backup(): JSONObject = JSONObject().apply { prefs.all.forEach { (key, value) -> if (value is String) put(key, value) } }
     fun hasStrength(session:Session): Boolean = session.workout in TrainingPlan.gym ||
-        (session.workout == Workout.PERSONAL && session.logs.any { log -> ExerciseGuides.exercises.any { it.name==log.name && !it.cardio } })
+        (session.workout == Workout.PERSONAL && session.logs.any { log -> ExerciseGuides.exercises.any { it.name==log.name && !it.timed } })
     fun hasCardio(session:Session): Boolean = session.workout in listOf(Workout.CARDIO,Workout.PESOS) ||
         (session.workout == Workout.PERSONAL && session.logs.any { log -> ExerciseGuides.exercises.any { it.name==log.name && it.cardio } })
     fun plannedCounts(start:LocalDate,days:Int):Pair<Int,Int> {
@@ -131,7 +131,7 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
             if(workout==Workout.PERSONAL) {
                 val names=personalPlan(date)?.optJSONArray("items")?.objects().orEmpty().map { it.optString("name") }
                 val items=ExerciseGuides.exercises.filter { it.name in names }
-                if(items.any { !it.cardio })strength++
+                if(items.any { !it.timed })strength++
                 if(items.any { it.cardio })cardio++
             }
         }
@@ -153,13 +153,15 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
         return (names + actual).distinct().mapNotNull { name -> ExerciseGuides.exercises.find { it.name == name } }
     }
     fun personalPrescription(date: LocalDate, name: String): String? = personalPlan(date)?.optJSONArray("items")?.objects()?.firstOrNull { it.optString("name") == name }?.optString("prescription")
-    fun savePersonalWeek(start: LocalDate, plans: List<PersonalDay>, profile: JSONObject): Int? {
+    fun savePersonalWeek(start: LocalDate, plans: List<PersonalDay>, profile: JSONObject): Int? = savePersonalWeeks(start,plans,profile,1)
+    fun savePersonalWeeks(start: LocalDate, plans: List<PersonalDay>, profile: JSONObject,weeks:Int): Int? {
+        require(weeks in 1..4)
         val snapshots = objectPref("personalPlans"); val agenda = objectPref("scheduleOverrides")
         var count = 0
-        for (offset in 0..6) {
+        for (offset in 0 until weeks*7) {
             val date = start.plusDays(offset.toLong()); val key = date.toString()
             if (date < LocalDate.now() || sessions().any { it.date == date } || Workout.entries.any { w -> listOf(true,false).any { full -> draft(Session(date,w,full)) != null } }) continue
-            val plan = plans.firstOrNull { it.offset == offset }
+            val plan = plans.firstOrNull { it.offset == offset%7 }
             if (plan == null) agenda.put(key,"REST") else { snapshots.put(key,plan.json()); agenda.put(key,"PERSONAL") }
             count++
         }
@@ -264,3 +266,4 @@ internal fun mergeRecords(key: String, current: List<JSONObject>, incoming: List
     }
     return rows to changes
 }
+

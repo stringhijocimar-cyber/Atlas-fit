@@ -76,22 +76,7 @@ internal class InsightsScreen(private val ui: MainActivity) {
         val cardio=sessions.filter(ui.store::hasCardio).map { it.date }.distinct().size
         val activity=ui.card(page)
         ui.line(activity,"Semana atual",19,bold=true)
-        val strip=ui.row(activity)
-        for (offset in 0..6) {
-            val date=week.plusDays(offset.toLong())
-            val done=sessions.any { it.date==date }
-            val day=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL; gravity=android.view.Gravity.CENTER }
-            strip.addView(day,LinearLayout.LayoutParams(0,-2,1f))
-            ui.line(day,listOf("S","T","Q","Q","S","S","D")[offset],11,mutedColor)
-            val dot=android.widget.TextView(ui).apply {
-                text=if(done) "✓" else if(date==now) "•" else "–"
-                textSize=15f; gravity=android.view.Gravity.CENTER
-                setTextColor(if(done) backgroundColor else mutedColor)
-                background=ui.surface(if(done) accentColor else 0xff29373c.toInt(),14,if(date==now) accentColor else null)
-                contentDescription="${date.br()}: ${if(done) "treino registrado" else "sem treino registrado"}"
-            }
-            day.addView(dot,LinearLayout.LayoutParams(ui.dp(29),ui.dp(29)))
-        }
+        WeekStrip.show(ui,activity,week,now,ui::openCalendar)
         val targets=ui.store.plannedCounts(week,7)
         ui.line(activity,"Musculação: $strength/${targets.first} dias  ·  Cardio: $cardio/${targets.second} dias",14)
         val today=ui.store.dailyControls().firstOrNull { it.optString("date")==now.toString() }
@@ -178,8 +163,8 @@ internal class InsightsScreen(private val ui: MainActivity) {
         ui.button(page,"STRONGHI Analytics · relatório completo") { ui.openAnalytics() }
     }
     fun choosePlan(date:LocalDate, done:()->Unit) {
-        val values=listOf("DEFAULT","REST","A","B","C","CARDIO","PESOS")
-        val labels=arrayOf("Agenda original","Descanso","Ficha A","Ficha B","Ficha C","Cardio","Cardio e pesos")
+        val values=listOf("DEFAULT","REST","A","B","C","CARDIO","PESOS")+(if(ui.store.personalPlan(date)!=null)listOf("PERSONAL") else emptyList())
+        val labels=(listOf("Agenda original","Descanso","Ficha A","Ficha B","Ficha C","Cardio","Cardio e pesos")+(if(ui.store.personalPlan(date)!=null)listOf("Restaurar ficha personalizada") else emptyList())).toTypedArray()
         AlertDialog.Builder(ui).setTitle("Agenda · ${date.br()}").setItems(labels) { _,i ->
             if(ui.store.setPlan(date,values[i]))done() else ui.message("Falha ao salvar")
         }.setNegativeButton("Cancelar",null).show()
@@ -261,3 +246,4 @@ internal class InsightsScreen(private val ui: MainActivity) {
         ui.message(if(ok)"PDF exportado" else "Falha ao gerar PDF")
     }
 }
+

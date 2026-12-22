@@ -211,7 +211,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
             entry.changed = true
             ui.store.saveDraft(slot, draft)
         }
-        if (exercise.cardio) {
+        if (exercise.timed) {
             val inputs = ui.card(page)
             ui.section(inputs, "Registrar atividade")
             val minutes = ui.field(inputs, "Minutos", entry.minutes, decimals = false)
@@ -321,7 +321,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
     private fun finish(slot: Session, saved: Session?, draft: WorkoutDraft, items: List<Exercise>) {
         val invalid = items.firstOrNull { item ->
             val entry = draft.exercises[item.name] ?: return@firstOrNull false
-            if (item.cardio) entry.cardioDone && !validMinutes(entry.minutes)
+            if (item.timed) entry.cardioDone && !validMinutes(entry.minutes)
             else entry.rounds.any { it.done && !it.valid() }
         }
         if (invalid != null) {
@@ -356,7 +356,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
             android.content.res.ColorStateList.valueOf(0x2269d3ff), null, ui.surface(Color.WHITE, 20)
         )
         val split = ui.row(tile).apply { gravity = Gravity.CENTER_VERTICAL }
-        split.addView(ExerciseArt.phase(ui, guide, end = true), LinearLayout.LayoutParams(ui.dp(92), ui.dp(84)))
+        if(ExerciseVisuals.has(ui,guide))split.addView(ExerciseArt.phase(ui, guide, end = true), LinearLayout.LayoutParams(ui.dp(92), ui.dp(84)))
         val info = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(12), 0, ui.dp(4), 0)
@@ -365,6 +365,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         ui.line(info, exercise.name, 16, bold = true)
         ui.line(info, "• ${guide.primary}", 12, successColor)
         ui.line(info, label, 12, mutedColor)
+        if(!ExerciseVisuals.has(ui,guide))ui.line(info,"Guia textual · poses em revisão",11,mutedColor)
         ui.line(split, "›", 24, accentColor)
     }
 
@@ -429,3 +430,4 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         })
     }
 }
+

@@ -83,7 +83,7 @@ class AtlasFitTest {
     }
 
     @Test fun libraryHasOfflineGuidesForEveryExercise() {
-        assertEquals(53, ExerciseGuides.exercises.size)
+        assertEquals(93, ExerciseGuides.exercises.size)
         Workout.entries.flatMap(Workout::exercises).forEach { exercise ->
             val guide = ExerciseGuides[exercise]
             assertTrue(guide.target.isNotBlank() && guide.setup.isNotBlank() && guide.execution.isNotBlank())
@@ -144,6 +144,26 @@ class AtlasFitTest {
         assertTrue(MotionCatalog.ids.all { id->ExerciseGuides.exercises.any { ExerciseGuides[it].id==id } })
     }
 
+    @Test fun repeatsCoachBlockWithoutOverwritingSessionsOrDrafts(){
+        val store=TrainingStore(preferences(mutableMapOf()))
+        val start=LocalDate.now().plusDays(1)
+        val recorded=Session(start,Workout.A,true,listOf(ExerciseLog("Fly pegada neutra",sets=2,reps=8)))
+        assertTrue(store.save(recorded))
+        val draftSlot=Session(start.plusDays(7),Workout.B,false)
+        store.saveDraft(draftSlot,WorkoutDraft())
+        val days=listOf(PersonalDay(0,"Casa",listOf(PersonalItem("Agachamento livre","2 séries"))),PersonalDay(3,"Casa",listOf(PersonalItem("Flexão com joelhos apoiados","2 séries"))))
+        assertEquals(26,store.savePersonalWeeks(start,days,JSONObject(),4))
+        assertEquals(recorded,store.sessions().single())
+        assertTrue(store.draft(draftSlot)!=null)
+        assertEquals(null,store.personalPlan(start))
+        assertEquals(null,store.personalPlan(start.plusDays(7)))
+        for(w in 0..3){
+            val date=start.plusDays(w*7L+3)
+            assertEquals(Workout.PERSONAL,store.planned(date))
+            assertEquals("Flexão com joelhos apoiados",store.items(Session(date,Workout.PERSONAL,true)).single().name)
+        }
+    }
+
     private fun preferences(data: MutableMap<String, String>): SharedPreferences {
         fun editor(): SharedPreferences.Editor = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)
@@ -166,3 +186,4 @@ class AtlasFitTest {
         } as SharedPreferences
     }
 }
+

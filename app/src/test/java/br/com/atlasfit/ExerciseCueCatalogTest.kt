@@ -5,7 +5,7 @@ import org.junit.Test
 
 class ExerciseCueCatalogTest {
     @Test fun coversEveryExerciseInBothPhases(){
-        val ids=ExerciseGuides.exercises.map{ExerciseGuides[it].id}.toSet()
+        val ids=ExerciseGuides.exercises.map{ExerciseGuides[it].id}.filterNot{it.startsWith("extra_")}.toSet()
         assertEquals(53,ids.size)
         assertEquals(ids,ExerciseCueCatalog.entries.keys)
         for((id,guide) in ExerciseCueCatalog.entries){

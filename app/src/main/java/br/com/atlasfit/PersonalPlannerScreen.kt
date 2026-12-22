@@ -7,12 +7,13 @@ import android.widget.Spinner
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
-internal data class PersonalItem(val name:String,val prescription:String) {
-    fun json()=JSONObject().put("name",name).put("prescription",prescription)
+internal data class PersonalItem(val name:String,val prescription:String,val reason:String="",val estimatedMinutes:Int=0) {
+    fun json()=JSONObject().put("name",name).put("prescription",prescription).put("reason",reason).put("estimatedMinutes",estimatedMinutes)
 }
-internal data class PersonalDay(val offset:Int,val title:String,val items:List<PersonalItem>) {
-    fun json()=JSONObject().put("title",title).put("items",JSONArray(items.map { it.json() }))
+internal data class PersonalDay(val offset:Int,val title:String,val items:List<PersonalItem>,val location:String="",val estimatedMinutes:Int=0) {
+    fun json()=JSONObject().put("title",title).put("items",JSONArray(items.map { it.json() })).put("location",location).put("estimatedMinutes",estimatedMinutes)
 }
 internal object PersonalPlanner {
     fun generate(goal:Int,days:Int,minutes:Int,level:Int,priority:Int,equipment:Int):List<PersonalDay> {
@@ -51,156 +52,220 @@ internal object PersonalPlanner {
     }
 }
 internal class PersonalPlannerScreen(private val ui:MainActivity) {
-    private val goals=StronghiEducation.goals.map { it.title }
+    private var draftProfile:JSONObject?=null
+    private val goals=StronghiEducation.goals.map{it.title}
     private val priorities=listOf("Equilibrado","Peitoral","Costas","Pernas","Ombros")
-    private fun select(parent:LinearLayout,label:String,values:List<String>,selected:Int=0):Spinner {
-        ui.line(parent,label,14,mutedColor,bold=true)
-        return Spinner(ui).apply {
-            adapter=ArrayAdapter(ui,android.R.layout.simple_spinner_dropdown_item,values)
-            background=ui.surface(panelColor,12,outlineColor)
-            setPadding(ui.dp(10),0,ui.dp(10),0);setSelection(selected.coerceIn(0,values.lastIndex))
-            parent.addView(this,LinearLayout.LayoutParams(-1,ui.dp(52)).apply { bottomMargin=ui.dp(8) })
-        }
+    private val durations=listOf(15,20,30,45,60)
+    private val weekdays=listOf("Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo")
+    private fun spinner(values:List<String>,selected:Int)=Spinner(ui).apply{
+        adapter=ArrayAdapter(ui,android.R.layout.simple_spinner_dropdown_item,values)
+        background=ui.surface(panelColor,12,outlineColor)
+        setPadding(ui.dp(10),0,ui.dp(10),0);setSelection(selected.coerceIn(0,values.lastIndex))
     }
-    fun show() {
+    private fun select(parent:LinearLayout,label:String,values:List<String>,selected:Int=0):Spinner{
+        ui.line(parent,label,13,mutedColor,bold=true)
+        return spinner(values,selected).also{parent.addView(it,LinearLayout.LayoutParams(-1,ui.dp(52)).apply{bottomMargin=ui.dp(6)})}
+    }
+    private fun check(parent:LinearLayout,label:String,selected:Boolean=false)=android.widget.CheckBox(ui).apply{
+        text=label;setTextColor(android.graphics.Color.WHITE);isChecked=selected
+        minHeight=ui.dp(44);parent.addView(this)
+    }
+    private fun bioDetails(parent:LinearLayout,bio:CoachBio){
+        if(bio.latestDate.isBlank()){
+            ui.line(parent,"Nenhuma avaliação de composição corporal registrada. Você pode montar um plano e adicionar os dados depois.",13,mutedColor);return
+        }
+        ui.line(parent,"Última avaliação: ${bio.latestDate.localDate()?.br()}"+if(bio.source.isNotBlank())" · ${bio.source}" else "",14,accentColor,bold=true)
+        val values=listOf("Peso" to bio.weight?.let{"${fmt(it)} kg"},"Gordura corporal" to bio.fat?.let{"${fmt(it)}%"},
+            (if(bio.leanDerived)"Massa livre de gordura (calculada)" else "Massa livre de gordura") to bio.lean?.let{"${fmt(it)} kg"},
+            "Músculo esquelético" to bio.muscle?.let{"${fmt(it)} kg"},"Cintura" to bio.waist?.let{"${fmt(it)} cm"},
+            "Água corporal" to bio.water?.let{"${fmt(it)}%"},"Nível visceral (escala do aparelho)" to bio.visceral?.let{fmt(it)})
+        values.forEach{(label,value)->if(value!=null)ui.line(parent,"$label · $value",13)}
+        if(bio.comparedDate.isNotBlank()){
+            ui.line(parent,"Comparação com ${bio.comparedDate.localDate()?.br()} · mesma origem registrada",12,accentColor,bold=true)
+            listOf("Peso" to bio.deltaWeight?.let{"${signed(it)} kg"},"Gordura" to bio.deltaFat?.let{"${signed(it)} p.p."},
+                "Massa livre de gordura" to bio.deltaLean?.let{"${signed(it)} kg"},"Músculo esquelético" to bio.deltaMuscle?.let{"${signed(it)} kg"}).forEach{(k,v)->if(v!=null)ui.line(parent,"$k · $v",13)}
+        }else ui.line(parent,"Sem comparação da mesma origem em data anterior.",12,mutedColor)
+        ui.line(parent,"Estimativas variam com hidratação e equipamento. Não são diagnóstico e não determinam carga nem intensidade automaticamente.",12,mutedColor)
+    }
+    private fun fmt(value:Double)=((value*10).roundToInt()/10.0).br()
+    private fun signed(value:Double)=(if(value>0)"+" else "")+fmt(value)
+    fun show(){
         val page=ui.screen("planner","STRONGHI Coach")
-        ui.line(page,"Planejamento personalizado por regras locais. Não é IA generativa nem avaliação clínica. As fichas A/B/C originais permanecem disponíveis.",14,mutedColor)
-        val old=ui.store.objectPref("personalProfile")
-        val form=ui.card(page)
-        ui.section(form,"01 · Sua próxima evolução")
-        ui.line(form,"Selecione o caminho que combina com você.",14,mutedColor)
-        var selectedGoal=old.optInt("goal").coerceIn(0,3)
-        val goalGrid=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL;form.addView(this) }
-        val goalDetail=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL;form.addView(this) }
-        fun renderGoals() {
-            goalGrid.removeAllViews();goalDetail.removeAllViews()
-            StronghiEducation.goals.chunked(2).forEachIndexed { rowIndex, choices ->
-                val row=ui.row(goalGrid)
-                choices.forEachIndexed { index,g ->
-                    val id=rowIndex*2+index
-                    val tile=LinearLayout(ui).apply {
-                        orientation=LinearLayout.VERTICAL
-                        setPadding(ui.dp(10),ui.dp(10),ui.dp(10),ui.dp(10))
-                        background=ui.surface(panelColor,18,if(id==selectedGoal)accentColor else outlineColor)
-                        isFocusable=true;isSelected=id==selectedGoal
-                        contentDescription=g.title
-                        setOnClickListener { selectedGoal=id;renderGoals() }
-                    }
-                    row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(ui.dp(3),ui.dp(3),ui.dp(3),ui.dp(3)) })
-                    val ex=ExerciseGuides.exercises.first { ExerciseGuides[it].id==g.art }
-                    tile.addView(ExerciseArt.phase(ui,ExerciseGuides[ex],true),LinearLayout.LayoutParams(-1,ui.dp(132)))
-                    ui.line(tile,if(id==selectedGoal)"●  SELECIONADO" else "0"+(id+1)+"  /  OBJETIVO",10,if(id==selectedGoal)accentColor else mutedColor,bold=true)
-                    ui.line(tile,g.title,15,if(id==selectedGoal)accentColor else android.graphics.Color.WHITE,bold=true)
-                    ui.line(tile,g.short,12,mutedColor)
-                }
+        ui.line(page,"Avaliação, rotina e proposta de treino. Processamento local por regras: seus dados ficam no aparelho.",14,mutedColor)
+        val old=draftProfile?:ui.store.objectPref("personalProfile")
+        val bio=CoachBio.from(ui.store.assessments(),LocalDate.now())
+        val basics=ui.card(page,highlighted=true)
+        ui.section(basics,"Seu perfil")
+        val age=ui.field(basics,"Idade em anos (18+)",old.optString("age").takeIf{it!="0"}.orEmpty(),decimals=false)
+        val measures=ui.row(basics)
+        val height=ui.field(measures,"Altura (cm) · opcional",old.optString("height"),weighted=true)
+        val weight=ui.field(measures,"Peso (kg) · opcional",old.number("weight")?.br()?:bio.weight?.br().orEmpty(),weighted=true)
+        val level=select(basics,"Experiência",listOf("Iniciante / retorno","Intermediário","Experiente"),old.optInt("level"))
+        val goal=select(basics,"Objetivo principal",goals,old.optInt("goal"))
+        val priority=select(basics,"Grupo prioritário",priorities,old.optInt("priority"))
+        ui.line(basics,"Objetivos e experiência orientam a seleção e as séries; idade ajuda a definir uma progressão inicial conservadora, sem definir sua capacidade sozinha.",12,mutedColor)
+        val bioCard=ui.card(page)
+        ui.section(bioCard,"Composição corporal")
+        bioDetails(bioCard,bio)
+        val useBio=check(bioCard,"Considerar avaliação no contexto do plano",old.optBoolean("useBio",true)&&bio.latestDate.isNotBlank())
+        useBio.isEnabled=bio.latestDate.isNotBlank()
+        ui.button(bioCard,"Registrar ou consultar bioimpedância"){ui.openBio()}
+        val routine=ui.card(page)
+        ui.section(routine,"Disponibilidade semanal")
+        ui.line(routine,"Marque os dias que consegue treinar e escolha o local de cada um.",13,mutedColor)
+        val minuteIndex=if(old.has("minutes"))durations.indexOf(old.optInt("minutes")).coerceAtLeast(0) else durations.indexOf(listOf(20,30,45,60,15)[old.optInt("minutesIndex",1).coerceIn(0,4)])
+        val mins=select(routine,"Tempo por sessão",durations.map{"$it min"},minuteIndex)
+        val oldDays=old.optJSONObject("dayLocations")
+        val oldLocation=when(old.optInt("location",0)){0->"Academia";3->"Ar livre";else->"Casa"}
+        val locations=CoachEngine.locations
+        val selectedDays=mutableListOf<android.widget.CheckBox>()
+        val dayLocations=mutableListOf<Spinner>()
+        for(i in weekdays.indices){
+            val row=ui.row(routine).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+            val saved=oldDays?.optString(i.toString()).orEmpty()
+            val chosen=android.widget.CheckBox(ui).apply{
+                text=weekdays[i];setTextColor(android.graphics.Color.WHITE);isChecked=if(oldDays!=null)saved.isNotBlank() else i in listOf(0,2,4)
+                minHeight=ui.dp(50)
             }
-            val g=StronghiEducation.goals[selectedGoal]
-            ui.line(goalDetail,g.strategy,14)
-            ui.button(goalDetail,"Como atingir este objetivo") { ui.openFuel(selectedGoal) }
+            row.addView(chosen,LinearLayout.LayoutParams(0,ui.dp(52),.9f))
+            val sp=spinner(locations,locations.indexOf(saved.ifBlank{oldLocation}).coerceAtLeast(0))
+            row.addView(sp,LinearLayout.LayoutParams(0,ui.dp(52),1.1f))
+            sp.isEnabled=chosen.isChecked
+            chosen.setOnCheckedChangeListener{_,checked->sp.isEnabled=checked}
+            selectedDays.add(chosen);dayLocations.add(sp)
         }
-        renderGoals()
-        ui.section(form,"02 · Sua rotina")
-        val days=select(form,"Dias disponíveis por semana",listOf("2","3","4","5"),old.optInt("days",3)-2)
-        val mins=select(form,"Tempo por sessão",listOf("20 min","30 min","45 min","60 min","15 min"),old.optInt("minutesIndex",1))
-        val level=select(form,"Experiência",listOf("Iniciante / retorno","Intermediário","Experiente"),old.optInt("level"))
-        val priority=select(form,"Grupo prioritário",priorities,old.optInt("priority"))
-        val locations=listOf("Academia","Casa","Condomínio","Ar livre","Viagem")
-        val location=select(form,"Local de treino",locations,old.optInt("location",0))
-        val planName=ui.field(form,"Nome da ficha (opcional)",old.optString("planName"),numeric=false)
-        ui.section(form,"Equipamentos realmente disponíveis")
-        ui.line(form,"Sem equipamento? Deixe todas as caixas vazias. Marque apenas o que existe no local.",13,mutedColor)
-        val savedGear=old.optJSONArray("gear")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.toSet() }
-        val checks=FlexibleCatalog.gear.associateWith { gear ->
-            android.widget.CheckBox(ui).apply {
-                text=gear;setTextColor(android.graphics.Color.WHITE)
-                isChecked=if(savedGear!=null)gear in savedGear else false
-                form.addView(this)
+        val weeks=select(routine,"Duração do bloco",listOf("1 semana","4 semanas"),if(old.optInt("weeks",4)==1)0 else 1)
+        val planName=ui.field(routine,"Nome do plano (opcional)",old.optString("planName"),numeric=false)
+        val gearCard=ui.card(page)
+        ui.section(gearCard,"Equipamentos por local")
+        ui.line(gearCard,"Confirme equipamentos específicos em cada ambiente. Sem confirmação, o gerador usa apenas opções de peso corporal compatíveis. Ausência de equipamento de puxada limita o trabalho de costas.",13,mutedColor)
+        val oldGear=old.optJSONObject("gearByLocation")
+        val legacy=old.optJSONArray("gear")?.let{arr->(0 until arr.length()).map{arr.optString(it)}.toSet()}.orEmpty()
+        val gear=locations.associateWith{location->
+            val saved=oldGear?.optJSONArray(location)?.let{arr->(0 until arr.length()).map{arr.optString(it)}.toSet()}
+            (saved?:if(location==oldLocation)legacy else emptySet()).intersect(CoachEngine.gearFor(location).toSet()).toMutableSet()
+        }
+        for(location in locations){
+            val summary=ui.line(gearCard,"",12,mutedColor)
+            lateinit var selectGear:android.widget.Button
+            fun refresh(){val chosen=gear.getValue(location);summary.text=if(chosen.isEmpty())"Nenhum equipamento confirmado" else chosen.joinToString(" · ");selectGear.text="$location · ${chosen.size} itens"}
+            selectGear=ui.button(gearCard,location){
+                val options=CoachEngine.gearFor(location)
+                val checked=BooleanArray(options.size){options[it] in gear.getValue(location)}
+                AlertDialog.Builder(ui).setTitle("Equipamentos · $location")
+                    .setMultiChoiceItems(options.toTypedArray(),checked){_,which,value->checked[which]=value}
+                    .setNegativeButton("Cancelar",null).setNeutralButton("Sem equipamento"){_,_->gear.getValue(location).clear();refresh()}
+                    .setPositiveButton("Confirmar"){_,_->gear.getValue(location).apply{clear();addAll(options.filterIndexed{index,_->checked[index]})};refresh()}.show()
             }
+            refresh()
         }
-        val buttons=ui.row(form)
-        ui.button(buttons,"Marcar todos",weighted=true){checks.values.forEach{it.isChecked=true}}
-        ui.button(buttons,"Sem equipamento",weighted=true){checks.values.forEach{it.isChecked=false}}
-        val avoidImpact=android.widget.CheckBox(ui).apply {
-            text="Preferir baixo impacto";setTextColor(android.graphics.Color.WHITE);isChecked=old.optBoolean("lowImpact",true);form.addView(this)
-        }
-        ui.line(form,"Lesão, dor ou restrição clínica não avaliada: obtenha orientação profissional. O filtro não substitui essa avaliação.",13,mutedColor)
-        ui.section(form,"03 · Metas corporais (opcionais)")
-        val goalsNow=ui.store.controlGoals()
-        val fat=ui.field(form,"Meta opcional de gordura (%)",goalsNow.number("fat")?.br().orEmpty())
-        val lean=ui.field(form,"Meta opcional de massa magra (kg)",goalsNow.number("lean")?.br().orEmpty())
-        ui.line(form,"Metas estéticas não são obrigatórias; devem ser individualizadas. Não treine com sintomas que exigem avaliação médica.",13,mutedColor)
-        val ready=android.widget.CheckBox(ui).apply { text="Estou apto a treinar, sem sintomas agudos ou restrição médica não avaliada."; setTextColor(android.graphics.Color.WHITE);form.addView(this) }
-        var start=LocalDate.now()
+        val safety=ui.card(page)
+        ui.section(safety,"Preferências e aptidão")
+        val low=check(safety,"Preferir exercícios sem saltos / baixo impacto",old.optBoolean("lowImpact",true))
+        val noFloor=check(safety,"Evitar exercícios no chão",old.optBoolean("avoidFloor",false))
+        ui.line(safety,"Se há lesão, dor importante, sintomas agudos, gestação/pós-parto ou restrição clínica sem orientação, este planejador geral não deve prescrever sua rotina. Procure avaliação individual.",13,mutedColor)
+        val ready=check(safety,"Sou adulto(a) apto(a) para atividade física geral, sem restrição não avaliada.")
+        var start=old.optString("start").localDate()?.takeIf{it>=LocalDate.now()}?:LocalDate.now()
         lateinit var startButton:android.widget.Button
-        startButton=ui.button(form,"Começar em ${start.br()}") { ui.pickDate(start) { if(it>=LocalDate.now()) { start=it;startButton.text="Começar em ${start.br()}" } else ui.message("Escolha hoje ou data futura") } }
-        ui.button(form,"Gerar proposta",primary=true) {
-            if(!ready.isChecked) { ui.message("Avalie sua aptidão e sintomas antes de planejar.");return@button }
-            val obj=JSONObject(goalsNow.toString())
-            for((key,field) in listOf("fat" to fat,"lean" to lean)) {
-                if(field.text.isBlank())continue
-                val value=field.text.toString().decimal()
-                if(value==null || value<=0 || value>(if(key=="fat")99.0 else 250.0)) { field.error="Valor inválido";return@button }
-                obj.put(key,value)
-            }
-            val profile=JSONObject().put("goal",selectedGoal).put("days",days.selectedItemPosition+2)
-                .put("minutesIndex",mins.selectedItemPosition).put("level",level.selectedItemPosition).put("priority",priority.selectedItemPosition)
-                .put("location",location.selectedItemPosition).put("planName",planName.text.toString().trim().take(40))
-                .put("lowImpact",avoidImpact.isChecked)
-            val gear=checks.filterValues { it.isChecked }.keys
-            profile.put("gear",JSONArray(gear.toList()))
-            val plan=FlexibleCatalog.generate(selectedGoal,days.selectedItemPosition+2,listOf(20,30,45,60,15)[mins.selectedItemPosition],level.selectedItemPosition,priority.selectedItemPosition,gear,avoidImpact.isChecked,profile.optString("planName").ifBlank { locations[location.selectedItemPosition] })
-            preview(start,plan,profile,obj)
+        startButton=ui.button(routine,"Início · ${start.br()}"){ui.pickDate(start){if(it>=LocalDate.now()){start=it;startButton.text="Início · ${start.br()}"}else ui.message("Escolha hoje ou uma data futura")}}
+        ui.button(page,"Gerar proposta personalizada",primary=true){
+            val years=age.text.toString().trim().toIntOrNull()
+            if(years==null||years !in 18..120){age.error="Informe idade adulta entre 18 e 120";return@button}
+            if(!ready.isChecked){ui.message("Confirme sua aptidão antes de gerar.");return@button}
+            val h=height.text.toString().decimal()
+            val w=weight.text.toString().decimal()
+            if(height.text.isNotBlank()&&(h==null||h !in 100.0..250.0)){height.error="Confira a altura em cm";return@button}
+            if(weight.text.isNotBlank()&&(w==null||w<=0||w>500)){weight.error="Confira o peso em kg";return@button}
+            val days=selectedDays.indices.filter{selectedDays[it].isChecked}
+            if(days.size !in 2..6){ui.message("Escolha entre 2 e 6 dias, reservando recuperação.");return@button}
+            val mapping=days.associateWith{locations[dayLocations[it].selectedItemPosition]}
+            val scheduled=mapping.map{(i,location)->CoachDay((i-(start.dayOfWeek.value-1)+7)%7,location)}
+            val g=gear.mapValues{it.value.toSet()}
+            val p=CoachProfile(years,goal.selectedItemPosition,level.selectedItemPosition,priority.selectedItemPosition,durations[mins.selectedItemPosition],low.isChecked,noFloor.isChecked,scheduled,g,planName.text.toString().trim(),if(useBio.isChecked)bio else CoachBio())
+            val profile=JSONObject().put("age",years).put("goal",p.goal).put("level",p.level).put("priority",p.priority).put("minutes",p.minutes)
+                .put("days",days.size).put("weeks",if(weeks.selectedItemPosition==0)1 else 4).put("planName",p.name.take(40)).put("lowImpact",p.lowImpact)
+                .put("avoidFloor",p.avoidFloor).put("useBio",useBio.isChecked).put("dayLocations",JSONObject(mapping.mapKeys{it.key.toString()}))
+                .put("gearByLocation",JSONObject(g.mapValues{JSONArray(it.value.toList())}))
+            if(h!=null)profile.put("height",h);if(w!=null)profile.put("weight",w)
+            if(p.bio.latestDate.isNotBlank())profile.put("bioDate",p.bio.latestDate)
+            profile.put("start",start.toString());draftProfile=profile
+            preview(start,p,profile,CoachEngine.generate(p))
         }
     }
-    private fun preview(start:LocalDate,plan:List<PersonalDay>,profile:JSONObject,goals:JSONObject) {
+
+    private fun preview(start:LocalDate,p:CoachProfile,profile:JSONObject,result:CoachResult){
         val page=ui.screen("planner","Seu plano",::show)
-        ui.line(page,"${this.goals[profile.optInt("goal")]} · ${plan.size} dias · foco: ${priorities[profile.optInt("priority")]}",16,accentColor,bold=true)
-        ui.button(page,"Guia alimentar e estratégia deste objetivo") { ui.openFuel(profile.optInt("goal")) }
-        ui.line(page,"Comece com cargas confortáveis e 2–3 repetições em reserva. Faça aquecimento e ajuste a amplitude. Prioridade reorganiza a ordem dos exercícios, sem sobrecarregar o grupo.",14,mutedColor)
-        val edited=plan.toMutableList()
-        val gear=profile.optJSONArray("gear")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.toSet() }.orEmpty()
-        for((dayIndex,day) in plan.withIndex()) {
+        val blockWeeks=profile.optInt("weeks",1)
+        val summary=ui.card(page,highlighted=true)
+        ui.line(summary,"${goals[p.goal]} · ${p.days.size} dias/semana",21,accentColor,bold=true)
+        ui.line(summary,"${start.br()} a ${start.plusDays(blockWeeks*7L-1).br()} · até ${p.minutes} min/sessão",14)
+        ui.line(summary,"Foco: ${priorities[p.priority]} · ${p.age} anos",13,mutedColor)
+        val anthropometry=listOfNotNull(profile.number("height")?.let{"Altura: ${fmt(it)} cm"},profile.number("weight")?.let{"Peso: ${fmt(it)} kg"})
+        if(anthropometry.isNotEmpty())ui.line(summary,anthropometry.joinToString(" · ")+" · dados de acompanhamento, não cálculo de carga",12,mutedColor)
+        val eligible=p.days.flatMap{CoachEngine.available(p,it.location)}.distinctBy{it.exercise.name}.size
+        ui.line(summary,"$eligible opções compatíveis nos locais selecionados",14,successColor,bold=true)
+        if(p.bio.latestDate.isNotBlank())bioDetails(summary,p.bio)
+        ui.line(summary,"Comece com carga confortável, técnica controlada e 2–3 repetições em reserva. A estimativa inclui 4 min de preparação; ajuste o aquecimento e o tempo real conforme necessário.",12,mutedColor)
+        val edited=result.days.toMutableList()
+        val rationale=ui.card(page)
+        ui.section(rationale,"Critérios da proposta inicial")
+        ui.line(rationale,"Distribuição por grupos, objetivo, experiência, tempo, locais e equipamentos confirmados. A ficha é uma sugestão geral; não é um diagnóstico, um LLM ou uma prescrição clínica.",13)
+        result.notes.forEach{ui.line(rationale,"• $it",13,mutedColor)}
+        val coverage=ui.line(rationale,"",14,accentColor,bold=true)
+        fun refreshCoverage(){
+            val groups=edited.flatMap{it.items}.mapNotNull{item->CoachEngine.catalog.firstOrNull{it.exercise.name==item.name}?.group}.distinct()
+            coverage.text="Grupos/padrões selecionados: "+groups.joinToString(" · ")
+        }
+        for(dayIndex in edited.indices){
+            val day=edited[dayIndex]
             val panel=ui.card(page)
-            ui.line(panel,"${start.plusDays(day.offset.toLong()).br()} · ${day.title}",18,bold=true)
-            val itemList=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL;panel.addView(this) }
-            fun drawItems() {
-                itemList.removeAllViews()
+            ui.line(panel,"${start.plusDays(day.offset.toLong()).br()} · ${day.location}",14,accentColor,bold=true)
+            ui.line(panel,day.title,18,bold=true)
+            val time=ui.line(panel,"",13,mutedColor)
+            val list=LinearLayout(ui).apply{orientation=LinearLayout.VERTICAL;panel.addView(this)}
+            val candidates=CoachEngine.available(p,day.location)
+            fun redraw(){
+                list.removeAllViews()
                 val current=edited[dayIndex]
-                current.items.forEachIndexed { itemIndex,item ->
-                    ui.line(itemList,item.name,15,bold=true);ui.line(itemList,item.prescription,12,mutedColor)
-                    val actions=ui.row(itemList)
+                time.text="Estimativa: ${current.estimatedMinutes}/${p.minutes} min · ${current.items.size} exercícios"
+                fun update(items:List<PersonalItem>){edited[dayIndex]=current.copy(items=items,estimatedMinutes=4+items.sumOf{it.estimatedMinutes});redraw();refreshCoverage()}
+                for((index,item) in current.items.withIndex()){
+                    ui.line(list,item.name,15,bold=true);ui.line(list,item.prescription,12,mutedColor)
+                    ui.line(list,item.reason,11,successColor)
+                    val guide=ExerciseGuides[Exercise(item.name)]
+                    if(!ExerciseVisuals.has(ui,guide))ui.line(list,"Guia textual · poses em revisão",11,mutedColor)
+                    val actions=ui.row(list)
                     ui.button(actions,"Trocar",weighted=true,compact=true){
-                        val choices=FlexibleCatalog.substitutes(item.name,gear,profile.optBoolean("lowImpact",true)).filter { ex->current.items.none { it.name==ex.name } }
-                        if(choices.isEmpty())ui.message("Nenhuma alternativa compatível. Revise os equipamentos.")
-                        else AlertDialog.Builder(ui).setTitle("Alternativas compatíveis").setItems(choices.map { it.name }.toTypedArray()){_,index->
-                            val newItems=current.items.toMutableList();newItems[itemIndex]=item.copy(name=choices[index].name)
-                            edited[dayIndex]=current.copy(items=newItems);drawItems()
-                        }.show()
+                        val group=candidates.firstOrNull{it.exercise.name==item.name}?.group
+                        val options=candidates.filter{it.group==group&&current.items.none{s->s.name==it.exercise.name}}
+                            .map{CoachEngine.item(it,p,if(it.exercise.cardio)item.estimatedMinutes else p.minutes)}
+                            .filter{current.estimatedMinutes-item.estimatedMinutes+it.estimatedMinutes<=p.minutes}
+                        if(options.isEmpty())ui.message("Sem alternativa compatível para este grupo.")
+                        else AlertDialog.Builder(ui).setTitle("Alternativas do mesmo grupo").setItems(options.map{it.name}.toTypedArray()){_,i->update(current.items.toMutableList().apply{set(index,options[i])})}.show()
                     }
                     ui.button(actions,"Retirar",weighted=true,compact=true){
-                        if(current.items.size<=1)ui.message("Mantenha pelo menos um exercício.")
-                        else { edited[dayIndex]=current.copy(items=current.items.filterIndexed { i,_->i!=itemIndex });drawItems() }
+                        if(current.items.size<=1)ui.message("Mantenha ao menos um exercício.") else update(current.items.filterIndexed{i,_->i!=index})
                     }
                 }
-                ui.button(itemList,"+ Acrescentar exercício"){
-                    val choices=FlexibleCatalog.available(gear,profile.optBoolean("lowImpact",true)).filter { ex->current.items.none { it.name==ex.name } }
-                    if(choices.isEmpty())ui.message("Todos os exercícios compatíveis já foram incluídos.")
-                    else AlertDialog.Builder(ui).setTitle("Adicionar exercício").setItems(choices.map { it.name }.toTypedArray()){_,index->
-                        val ex=choices[index]
-                        val item=FlexibleCatalog.item(ex,profile.optInt("goal"),profile.optInt("level"),listOf(20,30,45,60,15)[profile.optInt("minutesIndex",1).coerceIn(0,4)])
-                        edited[dayIndex]=current.copy(items=current.items+item);drawItems()
-                    }.show()
+                ui.button(list,"+ Acrescentar exercício"){
+                    val remaining=p.minutes-current.estimatedMinutes
+                    val choices=candidates.filter{c->current.items.none{it.name==c.exercise.name}}.map{CoachEngine.item(it,p,if(it.exercise.cardio)remaining.coerceIn(1,15) else p.minutes)}
+                        .filter{it.estimatedMinutes<=remaining}
+                    if(choices.isEmpty())ui.message("Nenhuma alternativa cabe no tempo disponível.")
+                    else AlertDialog.Builder(ui).setTitle("Exercícios disponíveis neste local").setItems(choices.map{it.name}.toTypedArray()){_,index->update(current.items+choices[index])}.show()
                 }
             }
-            drawItems()
-            ui.line(panel,"Ao acrescentar exercícios, confira se o tempo e a recuperação continuam adequados.",12,mutedColor)
+            redraw()
         }
-        ui.line(page,"Ao aplicar, a agenda dos próximos sete dias a partir da data escolhida será substituída, exceto dias com treinos salvos ou em andamento. O treino personalizado pode ser aberto na Agenda.",13,mutedColor)
-        ui.button(page,"Aplicar à agenda",primary=true) {
-            AlertDialog.Builder(ui).setTitle("Aplicar plano de sete dias?").setMessage("Preservaremos as fichas originais e os dias com registros ou rascunhos. Os dias restantes serão reprogramados.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar") { _,_->
-                    val count=ui.store.savePersonalWeek(start,edited,profile)
-                    if(count==null)ui.message("Falha ao salvar") else { val ok=ui.store.saveControlGoals(goals);ui.message("$count dias atualizados.${if(!ok) " Falha ao salvar metas." else ""}");show() }
+        refreshCoverage()
+        ui.line(page,"Ao aplicar, o bloco será repetido nos dias selecionados por $blockWeeks semana(s). Dias com registros ou rascunhos serão preservados. Após o bloco, revise o Coach; a agenda original continua fora do período.",13,mutedColor)
+        ui.button(page,"Aplicar plano à agenda",primary=true){
+            if(edited.any{it.items.isEmpty()}){ui.message("Há dias sem exercícios compatíveis. Ajuste as preferências.");return@button}
+            AlertDialog.Builder(ui).setTitle("Aplicar $blockWeeks semana(s)?")
+                .setMessage("Os dias livres do bloco serão reprogramados, preservando treinos salvos, rascunhos e fichas A/B/C.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar"){_,_->
+                    val count=ui.store.savePersonalWeeks(start,edited,profile,blockWeeks)
+                    if(count==null)ui.message("Falha ao salvar") else {draftProfile=null;ui.message("$count dias atualizados");ui.openCalendar(start)}
                 }.show()
         }
         ui.button(page,"Alterar preferências",action=::show)

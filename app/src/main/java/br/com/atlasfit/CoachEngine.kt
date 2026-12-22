@@ -1,0 +1,170 @@
+package br.com.atlasfit
+
+import java.time.LocalDate
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+internal data class CoachDay(val offset:Int,val location:String)
+internal data class CoachProfile(val age:Int,val goal:Int,val level:Int,val priority:Int,val minutes:Int,val lowImpact:Boolean,val avoidFloor:Boolean,
+    val days:List<CoachDay>,val equipment:Map<String,Set<String>>,val name:String="",val bio:CoachBio=CoachBio())
+internal data class CoachBio(val latestDate:String="",val source:String="",val weight:Double?=null,val fat:Double?=null,val lean:Double?=null,
+    val leanDerived:Boolean=false,val muscle:Double?=null,val waist:Double?=null,val visceral:Double?=null,val water:Double?=null,
+    val deltaWeight:Double?=null,val deltaFat:Double?=null,val deltaLean:Double?=null,val comparedDate:String="",val deltaMuscle:Double?=null) {
+    companion object {
+        private fun valid(row:JSONObject,key:String,max:Double=500.0)=row.number(key)?.takeIf{it.isFinite()&&it>0&&it<=max}
+        private fun lean(row:JSONObject):Pair<Double?,Boolean>{
+            val w=valid(row,"weight");val recorded=valid(row,"leanKg")?.takeIf{w==null||it<=w}
+            if(recorded!=null)return recorded to false
+            val fat=valid(row,"fat",100.0)?.takeIf{it<100}
+            return if(w!=null&&fat!=null)(w*(1-fat/100)) to true else null to false
+        }
+        fun from(rows:List<JSONObject>,today:LocalDate):CoachBio {
+            val ordered=rows.filter{it.optString("date").localDate()?.let{d->d<=today}==true}.sortedBy{it.optString("date")}
+            val last=ordered.lastOrNull{row->listOf("weight","fat","leanKg","skeletalKg","waist","water","visceralLevel").any{valid(row,it)!=null}}?:return CoachBio()
+            val source=last.optString("source").trim()
+            val prior=ordered.lastOrNull{it.optString("date")<last.optString("date")&&source.isNotBlank()&&it.optString("source").trim().equals(source,true)}
+            fun delta(key:String,max:Double=500.0):Double? {
+                val a=valid(last,key,max);val b=prior?.let{valid(it,key,max)}
+                return if(a!=null&&b!=null)a-b else null
+            }
+            val (l,derived)=lean(last)
+            val old=prior?.let(::lean)
+            val dl=if(l!=null&&old?.first!=null&&old.second==derived)l-old.first!! else null
+            return CoachBio(last.optString("date"),source,valid(last,"weight"),valid(last,"fat",100.0),l,derived,
+                valid(last,"skeletalKg"),valid(last,"waist"),valid(last,"visceralLevel"),valid(last,"water",100.0)?.takeIf{last.optString("waterUnit","%")=="%"},
+                delta("weight"),delta("fat",100.0),dl,prior?.optString("date").orEmpty(),delta("skeletalKg"))
+        }
+    }
+}
+internal data class CoachChoice(val exercise:Exercise,val group:String,val gear:Set<String>,val difficulty:Int,val floor:Boolean,val impact:Boolean)
+internal data class CoachResult(val days:List<PersonalDay>,val notes:List<String>,val uncovered:List<String>)
+internal object CoachEngine {
+    val locations=listOf("Academia","Casa","Ar livre","Calistenia em casa")
+    private val supports=listOf("Apoio firme","Cadeira firme","Degrau firme")
+    private val portable=listOf("Halteres","Banco","Elástico","Ancoragem segura","Barra fixa","Barra baixa fixa","Kettlebell","Corda")
+    private val gym=listOf("Barra e anilhas","Rack","Banco inclinado","Banco inclinado com suporte","Banco reto com suporte","Polia","Peck deck","Supino máquina","Desenvolvimento máquina","Cadeira extensora","Leg press","Cadeira flexora","Mesa flexora","Cadeira adutora","Banco sóleo","Remada máquina","Fly inverso máquina","Rosca Scott máquina","Esteira","Bicicleta")
+    fun gearFor(location:String):List<String> = when(location){
+        "Academia","Casa"->(supports+portable+gym).distinct()
+        "Ar livre"->supports+portable.filter{it!="Banco"}+"Bicicleta externa"
+        else->supports+listOf("Barra fixa","Barra baixa fixa")
+    }
+    private val specific=mapOf(
+        "pec_deck" to setOf("Peck deck"),"chest_press" to setOf("Supino máquina"),
+        "incline" to setOf("Barra e anilhas","Banco inclinado com suporte"),"bench" to setOf("Barra e anilhas","Banco reto com suporte"),
+        "shoulder_press" to setOf("Desenvolvimento máquina"),"leg_extension" to setOf("Cadeira extensora"),
+        "leg_press" to setOf("Leg press"),"seated_curl" to setOf("Cadeira flexora"),"lying_curl" to setOf("Mesa flexora"),
+        "adductor" to setOf("Cadeira adutora"),"calf" to setOf("Banco sóleo"),"row_machine" to setOf("Remada máquina"),
+        "reverse_fly" to setOf("Fly inverso máquina"),"preacher" to setOf("Rosca Scott máquina"),"hammer" to setOf("Halteres","Banco inclinado"),
+        "home_wall" to setOf("Apoio firme"),"home_calf" to setOf("Apoio firme"),"home_bandrow" to setOf("Elástico","Ancoragem segura"))
+    private val advanced=setOf("squat","bench","incline","home_pullup","home_rdl","home_lunge","home_goblet","home_kbsquat","hammer")
+    private val floorIds=setOf("home_pushup","home_bridge","home_plank","home_deadbug","home_y","home_w","home_floorpress")
+    private val impactIds=setOf("home_jack","home_rope")
+    val catalog:List<CoachChoice> by lazy {
+        ExerciseGuides.exercises.mapNotNull{ex->
+            val extra=ExpandedCatalog.byName(ex.name)
+            if(extra!=null)CoachChoice(ex,extra.movement.group,extra.movement.needs,extra.difficulty,extra.floor,extra.movement.impact)
+            else {
+                val group=FlexibleCatalog.group(ex.name)?:return@mapNotNull null
+                val id=ExerciseGuides[ex].id
+                CoachChoice(ex,group,specific[id]?:FlexibleCatalog.required(ex.name),if(id=="home_pullup")2 else if(id in advanced||id=="home_pushup")1 else 0,id in floorIds,id in impactIds)
+            }
+        }
+    }
+    fun available(profile:CoachProfile,location:String):List<CoachChoice> {
+        val equipment=profile.equipment[location].orEmpty().intersect(gearFor(location).toSet())
+        return catalog.filter{c->
+            val id=ExerciseGuides[c.exercise].id
+            val outdoorOnly=id in setOf("home_walk","extra_outdoor_bike","extra_jog")
+            equipment.containsAll(c.gear) && (!outdoorOnly || location=="Ar livre") &&
+                (!profile.avoidFloor||!c.floor) && (!(profile.lowImpact||profile.age>=65||profile.level==0)||!c.impact) &&
+                c.difficulty<=profile.level.coerceIn(0,2) &&
+                !(location=="Calistenia em casa"&&c.gear.any{it !in supports+listOf("Barra fixa","Barra baixa fixa")})
+        }
+    }
+    private val essentials=listOf("Peito","Pernas","Costas","Posteriores","Core","Ombros","Braços")
+    private fun conservative(p:CoachProfile)=p.level==0||p.age>=65
+    fun item(c:CoachChoice,p:CoachProfile,minutes:Int=p.minutes):PersonalItem {
+        val sets=if(conservative(p)||minutes<=30||p.goal==3)2 else 3
+        val reps=when{p.goal==2&&p.level>0&&p.age<65->"6–10";p.goal==3->"10–15";else->"8–12"}
+        val id=ExerciseGuides[c.exercise].id
+        val timed=id in setOf("home_plank","extra_wall_sit","extra_side_plank")||c.group=="Equilíbrio"
+        val cost=when{c.exercise.cardio->minutes.coerceAtLeast(1);c.group in listOf("Equilíbrio","Mobilidade")->3;c.exercise.timed->4;sets==2->5;else->8}
+        val text=when{
+            c.exercise.cardio->"$cost min · ritmo conversável, ajuste à tolerância"
+            c.group in listOf("Equilíbrio","Mobilidade")->"3 min · prática suave, com apoio quando necessário"
+            c.exercise.timed->"$cost min no total · sustentações breves de 10–20 s com pausas"
+            timed->"$sets séries de 10–20 s · respire · 60–90 s de descanso"
+            else->"$sets séries de $reps repetições · ${if(p.goal==2)"90–120" else "60–90"} s de descanso · sem falha"
+        }
+        val reason=c.group+" · "+if(c.gear.isEmpty())"peso corporal" else c.gear.joinToString(" + ")
+        return PersonalItem(c.exercise.name,text,reason,cost)
+    }
+    fun generate(p:CoachProfile):CoachResult {
+        require(p.age in 18..120&&p.minutes in 15..60&&p.days.size in 2..6)
+        require(p.days.map{it.offset}.distinct().size==p.days.size&&p.days.all{it.offset in 0..6&&it.location in locations})
+        val focus=listOf("","Peito","Costas","Pernas","Ombros")[p.priority.coerceIn(0,4)]
+        val counts=mutableMapOf<String,Int>();val used=mutableMapOf<String,Int>()
+        val sorted=p.days.sortedBy{it.offset}
+        val notes=mutableListOf<String>()
+        val result=mutableListOf<PersonalDay>()
+        var previousStrength=emptySet<String>();var previousOffset=-5
+        for((index,day) in sorted.withIndex()){
+            val pool=available(p,day.location)
+            val selected=mutableListOf<PersonalItem>()
+            val selectedGroups=mutableSetOf<String>()
+            var remaining=p.minutes-4
+            val cost=if(conservative(p)||p.minutes<=30||p.goal==3)5 else 8
+            val cardioDay=(p.goal==3&&sorted.size>=3&&index%2==1)||(p.goal!=3&&sorted.size>=5&&index==2)
+            val consecutive=day.offset==previousOffset+1
+            fun choose(group:String):CoachChoice? {
+                val choices=pool.filter{it.group==group&&selected.none{s->s.name==it.exercise.name}}
+                return choices.minWithOrNull(compareBy<CoachChoice>{used[it.exercise.name]?:0}
+                    .thenBy{if(p.goal in 1..2&&p.level>0&&group in essentials&&it.gear.isEmpty())1 else 0}
+                    .thenBy{it.difficulty}.thenBy{if(ExpandedCatalog.byName(it.exercise.name)==null)0 else 1})
+            }
+            fun add(c:CoachChoice,m:Int=p.minutes):Boolean {
+                val entry=item(c,p,m)
+                if(entry.estimatedMinutes>remaining||selected.any{it.name==entry.name})return false
+                selected.add(entry);remaining-=entry.estimatedMinutes
+                counts[c.group]=(counts[c.group]?:0)+1;used[c.exercise.name]=(used[c.exercise.name]?:0)+1
+                selectedGroups.add(c.group);return true
+            }
+            if(cardioDay)choose("Cardio")?.let{add(it,remaining.coerceAtMost(if(p.minutes>=45)30 else p.minutes-4))}
+            if(!cardioDay||selected.isEmpty()){
+                val groups=essentials.sortedWith(compareBy<String>{if(consecutive&&it in previousStrength)1 else 0}
+                    .thenBy{counts[it]?:0}.thenBy{if(it==focus)0 else 1}.thenBy{essentials.indexOf(it)})
+                val balanceReserve=if(p.age>=65&&choose("Equilíbrio")!=null&&remaining>=8)3 else 0
+                val cardioReserve=if(((p.goal==3&&remaining>=10)||(p.goal==0&&remaining>=18))&&choose("Cardio")!=null)5 else 0
+                for(group in groups){
+                    if(remaining<cost+balanceReserve+cardioReserve)break
+                    // Do not place the same strength group on adjacent scheduled days unless only a partial plan is possible.
+                    if(consecutive&&group in previousStrength)continue
+                    choose(group)?.let{add(it)}
+                }
+                if(remaining>=cost&&selected.isEmpty())groups.firstNotNullOfOrNull{choose(it)}?.let{add(it)}
+                if(p.age>=65)choose("Equilíbrio")?.let{add(it)}
+                if(p.goal in listOf(0,3)&&remaining>=5)choose("Cardio")?.let{add(it,minOf(remaining,15))}
+            }
+            if(cardioDay&&p.age>=65)choose("Equilíbrio")?.let{add(it)}
+            if(remaining>=3&&selectedGroups.none{it=="Equilíbrio"}&&p.age>=65)choose("Equilíbrio")?.let{add(it)}
+            if(remaining>=3&&p.age>=65)choose("Mobilidade")?.let{add(it)}
+            if(selected.isEmpty())choose("Cardio")?.let{add(it,minOf(remaining,15))}
+            if(selected.isEmpty())notes.add("${day.location}, dia ${day.offset+1}: nenhuma opção compatível. Revise equipamento, restrições ou dias.")
+            val strength=selectedGroups.filter{it in essentials}.toSet()
+            previousStrength=strength;previousOffset=day.offset
+            val label=when{strength.isEmpty()&&"Cardio" in selectedGroups->"Cardio e controle";strength.all{it in listOf("Pernas","Posteriores","Core")}&&strength.isNotEmpty()->"Pernas e estabilidade";strength.all{it in listOf("Peito","Costas","Ombros","Braços","Core")}&&strength.isNotEmpty()->"Tronco e estabilidade";else->"Corpo inteiro"}
+            result.add(PersonalDay(day.offset,"${p.name.take(30).ifBlank{day.location}} · $label",selected,day.location,p.minutes-remaining))
+        }
+        val essentialCoverage=listOf("Peito","Pernas","Costas","Posteriores","Core")
+        val uncovered=essentialCoverage.filter{(counts[it]?:0)==0}
+        if(uncovered.isNotEmpty())notes.add("Cobertura parcial: ${uncovered.joinToString()}. Aumente tempo ou confirme equipamentos para uma combinação mais completa.")
+        if(p.age>=65&&(counts["Equilíbrio"]?:0)==0)notes.add("Não há prática de equilíbrio selecionada; confirme um apoio firme para incluí-la.")
+        if(p.goal in listOf(0,3)&&(counts["Cardio"]?:0)==0)notes.add("Cardio não coube na disponibilidade. Adapte a rotina para incluí-lo conforme capacidade.")
+        if(p.days.any{d->available(p,d.location).filter{it.group=="Costas"}.all{it.gear.isEmpty()}})notes.add("Sem resistência de puxada em pelo menos um local: exercícios escapulares não substituem uma remada com carga.")
+        if(p.bio.deltaLean?.let{it<0}==true||p.bio.deltaMuscle?.let{it<0}==true)notes.add("A última comparação mostra redução estimada de massa livre de gordura ou músculo. Confirme em condições semelhantes; mantenha força, recuperação e discuta a evolução com um profissional. Não aumentamos a carga automaticamente.")
+        if(p.age>=65)notes.add("Proposta inicial conservadora: força, equilíbrio com apoio e cardio tolerável; ajuste à capacidade, não apenas à idade.")
+        if(p.level==0)notes.add("Iniciante ou retorno: técnica, esforço moderado e progressão gradual; não testar cargas máximas.")
+        if(sorted.zipWithNext().any{(a,b)->b.offset==a.offset+1})notes.add("Dias consecutivos: o motor tenta alternar grupos. Se houver fadiga ou dor, reprograme o treino.")
+        return CoachResult(result,notes.distinct(),uncovered)
+    }
+}

@@ -79,6 +79,7 @@ internal object ExerciseKnowledgeBase {
         "home_kbsquat" to strength("quads,glutes,core","O kettlebell à frente do peito acrescenta carga ao padrão de agachamento.","Estimula quadríceps e glúteos, exigindo também controle do tronco.","Não deixe o peso afastar do peito e não force amplitude que comprometa o apoio."),
         "home_rope" to endurance("calves,quads,shoulders","Saltos baixos repetidos e rotação da corda exigem coordenação dos braços e ação dos tornozelos.","Contribui para condicionamento cardiorrespiratório e resistência das panturrilhas.","Evite saltos altos, aterrissagem rígida e superfície irregular; faça pausas.")
     )
-    operator fun get(id:String):ExerciseKnowledge=entries.getValue(id)
+    operator fun get(id:String):ExerciseKnowledge=entries[id] ?: requireNotNull(ExpandedCatalog.byId(id)).knowledge
     val sourceText="Referências gerais: ACSM — recomendações de treino resistido (2026); ACE — Exercise Library. Ilustrações educativas, não medição de ativação muscular."
 }
+

@@ -55,3 +55,12 @@ Feedback de Jocimar: retirar o visualizador 3D de todos os exercícios e prioriz
 - Todos os 53 exercícios recebem dois pontos de atenção por fase, com texto específico para ambas as poses (212 referências ilustrativas). Setas indicativas em movimentos selecionados, somente no início; prancha e ciclos sem sentido linear permanecem sem seta.
 - Anotações em coordenadas relativas à ilustração, independentes do tamanho da tela e sem modificar as imagens. Marcação orientativa, não captura de movimento nem medição de ângulos articulares. As poses geradas e as marcações ainda requerem homologação visual e técnica em dispositivo real.
 - Mantém duas fases, ficha técnica, anatomia, controles de reprodução e identidade da prévia isolada. Nenhum retorno ao 3D.
+
+### 5.0.5 — Coach e calendário
+- Agenda semanal compartilhada com Início, toque para abrir dia, hoje/anterior/próxima, status e totais da semana.
+- Coach local por regras (não LLM): idade adulta, objetivo, experiência, foco, tempo, preferências de impacto/chão, dias e localização independentes; equipamentos específicos confirmados por local.
+- 40 novas fichas de técnica e músculos, total 93 exercícios no acervo (53 com poses realistas e anotações já existentes; as 40 novas fichas são textuais com atlas regional e pesquisa de vídeo, sem reutilização de poses de outro exercício).
+- Revisão de bioimpedância: última leitura, tendência somente entre origens identificadas iguais, unidades, massa livre de gordura calculada quando pertinente; não determina diagnóstico, dieta, carga ou intensidade. Propostas conservadoras para iniciantes e ≥65, equilíbrio e controle quando compatíveis.
+- Proposta editável, orçamento estimado de minutos, bloqueio de incompatibilidades, cobertura parcial explicitada, bloco de 1 ou 4 semanas com preservação de sessões e rascunhos.
+- Referências gerais: CDC Physical Activity Basics — Older Adult Activity (https://www.cdc.gov/physical-activity-basics/guidelines/older-adults.html); limitações de bioimpedância, https://pmc.ncbi.nlm.nih.gov/articles/PMC8399582/.
+- Homologação em aparelho, revisão profissional das fichas e novas imagens por exercício permanecem necessárias.

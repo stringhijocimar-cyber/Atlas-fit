@@ -14,8 +14,8 @@ android {
         applicationId = "br.com.atlasfit.motionpreview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "5.0.4"
+        versionCode = 6
+        versionName = "5.0.5"
     }
 
     compileOptions {

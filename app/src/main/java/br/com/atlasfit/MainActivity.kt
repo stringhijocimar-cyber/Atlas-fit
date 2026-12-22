@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private val analytics by lazy { StronghiReport(this) }
     private val fuel by lazy { StronghiEducation(this) }
     internal fun openCoach() { planner.show() }
+    internal fun openBio(){bio.show()}
     internal fun openFuel(goal:Int? = null) { fuel.show(goal) }
     internal fun openAnalytics() { analytics.show() }
     private val training by lazy { ExerciseScreens(this) }
@@ -56,6 +57,8 @@ class MainActivity : Activity() {
     private var reportDays = 30
     private var currentPage = "dashboard"
     private var calendarWeek: LocalDate? = null
+    private var calendarDay: LocalDate? = null
+    internal fun openCalendar(date:LocalDate){calendarWeek=TrainingPlan.monday(date);calendarDay=date;calendar()}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -258,7 +261,7 @@ class MainActivity : Activity() {
             line(intro, store.workoutTitle(heroPlan,full,date), 24, bold = true)
             val items=store.items(Session(date,heroPlan,full))
             line(intro, "${items.size} exercícios  ·  ${date.br()}", 13, mutedColor)
-            items.firstOrNull()?.let { exercise -> split.addView(ExerciseArt.phase(this, ExerciseGuides[exercise], end = true), LinearLayout.LayoutParams(dp(106), dp(106))) }
+            items.firstOrNull()?.takeIf{ExerciseVisuals.has(this,ExerciseGuides[it])}?.let { exercise -> split.addView(ExerciseArt.phase(this, ExerciseGuides[exercise], end = true), LinearLayout.LayoutParams(dp(106), dp(106))) }
             button(hero, "Abrir ficha  ›", primary = true) { workout(heroPlan, full, date) }
         }
         button(page, "STRONGHI Coach · montar treino", primary = true, action = planner::show)
@@ -305,38 +308,41 @@ class MainActivity : Activity() {
     }
 
     private fun calendar() {
-        val page = screen("calendar", "Calendário")
-        val today = LocalDate.now()
-        val start = calendarWeek ?: maxOf(TrainingPlan.monday(today), TrainingPlan.start)
-        val full = TrainingPlan.complete(start)
-        val picker = row(page)
-        button(picker, "Anterior", weighted = true) {
-            calendarWeek = start.minusWeeks(1)
-            calendar()
+        val page=screen("calendar","Calendário")
+        val today=LocalDate.now()
+        val start=calendarWeek ?: TrainingPlan.monday(today)
+        val date=calendarDay?.takeIf{it in start..start.plusDays(6)} ?: today.takeIf{it in start..start.plusDays(6)} ?: start
+        val header=card(page)
+        val picker=row(header)
+        button(picker,"‹ Anterior",weighted=true,compact=true){openCalendar(start.minusWeeks(1).plusDays((date.dayOfWeek.value-1).toLong()))}
+        button(picker,"Hoje",weighted=true,compact=true){openCalendar(today)}
+        button(picker,"Próxima ›",weighted=true,compact=true){openCalendar(start.plusWeeks(1).plusDays((date.dayOfWeek.value-1).toLong()))}
+        line(header,"${start.br()} a ${start.plusDays(6).br()}",16,bold=true)
+        WeekStrip.show(this,header,start,date,::openCalendar)
+        line(header,"✓ Registrado   • Programado   – Descanso",11,mutedColor)
+        val count=store.plannedCounts(start,7)
+        val sessions=store.sessions().filter{it.date in start..start.plusDays(6)}
+        line(header,"Força: ${sessions.filter(store::hasStrength).map{it.date}.distinct().size}/${count.first} · Cardio: ${sessions.filter(store::hasCardio).map{it.date}.distinct().size}/${count.second}",13)
+        val plan=store.planned(date)
+        val full=plan==Workout.PERSONAL||plan==TrainingPlan.complete(date)
+        val item=card(page,highlighted=date==today)
+        line(item,date.format(DateTimeFormatter.ofPattern("EEEE",ptBr)).replaceFirstChar{it.titlecase(ptBr)}+" · "+date.br(),14,accentColor,bold=true)
+        line(item,plan?.let{store.workoutTitle(it,full,date)} ?: "Dia de descanso",21,bold=true)
+        val logged=sessions.filter{it.date==date}
+        if(logged.isNotEmpty())logged.forEach{loggedSession->
+            line(item,"✓ ${store.workoutTitle(loggedSession.workout,loggedSession.full,date)} · ${loggedSession.logs.size} registros",13,successColor)
+            if(loggedSession.workout!=plan || loggedSession.full!=full)button(item,"Ver treino registrado"){workout(loggedSession.workout,loggedSession.full,date,::calendar)}
         }
-        button(picker, "Próxima", weighted = true) {
-            calendarWeek = start.plusWeeks(1)
-            calendar()
+        if(plan!=null){
+            val exercises=store.items(Session(date,plan,full))
+            line(item,"${exercises.size} exercícios",13,mutedColor)
+            exercises.take(4).forEach{line(item,"• ${it.name}",13)}
+            if(exercises.size>4)line(item,"+ ${exercises.size-4} exercícios",12,mutedColor)
+            button(item,if(date>today)"Ver ficha" else "Abrir ficha",primary=true){workout(plan,full,date,::calendar)}
         }
-        line(page, "${start.br()} a ${start.plusDays(6).br()}", 19, bold = true)
-        line(page, "Rodízio A → B → C · 1 completa, 2 expressas e 2 em casa", 14, mutedColor)
-        val sessions = store.sessions().groupBy(Session::date)
-        repeat(7) { offset ->
-            val date = start.plusDays(offset.toLong())
-            val plan = store.planned(date)
-            val item = card(page)
-            val day = date.format(DateTimeFormatter.ofPattern("EEEE", ptBr))
-                .replaceFirstChar { it.titlecase(ptBr) }
-            line(item, "$day · ${date.br()}", 14, accentColor, bold = true)
-            line(item, plan?.let { store.workoutTitle(it,it==full||it==Workout.PERSONAL,date) } ?: "Sem sessão programada", 19, bold = true)
-            val logged = sessions[date].orEmpty()
-            if (logged.isNotEmpty()) line(item, logged.joinToString(" · ") { store.workoutTitle(it.workout,it.full,it.date) } +
-                " ✓", 14, mutedColor)
-            button(item, "Reagendar este dia") { insights.choosePlan(date) { calendar() } }
-            if (plan != null) button(item, if (date > today) "Ver ficha" else "Abrir ficha") {
-                workout(plan, plan == full || plan == Workout.PERSONAL, date, ::calendar)
-            }
-        }
+        button(item,"Reagendar este dia"){insights.choosePlan(date){calendar()}}
+        button(page,"Montar ou revisar plano personalizado",action=planner::show)
+        line(page,"Toque em um dia da semana para consultar o treino.",12,mutedColor)
     }
 
     private fun workout(plan: Workout, full: Boolean, date: LocalDate, returnTo: () -> Unit = ::home) {
@@ -573,3 +579,4 @@ class MainActivity : Activity() {
         }
     }
 }
+
