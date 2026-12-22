@@ -139,7 +139,6 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
     }
 
     private fun phaseAssets(id:String):List<String>?=when(id){
-        "treadmill"->(0..3).map { "motion_phases/treadmill_$it.webp" }
         "front_raise","incline","pec_deck"->listOf("motion_render/${id}_start.webp","motion_render/${id}_end.webp")
         else->null
     }
@@ -247,3 +246,4 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
                 }
             }
 }
+

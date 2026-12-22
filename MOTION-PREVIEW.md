@@ -28,3 +28,11 @@ Feedback de homologação: 51/51 animações requerem ajuste visual; pausa, cron
 - Caminhada e marcha em casa passam a usar o ciclo de apoio/balanço e braços da esteira, adaptado ao chão.
 - **Não é captura de movimento ou novo rig clínico:** 12 transformações ósseas, mãos e equipamentos simplificados, regiões musculares aproximadas. Não é uma homologação visual. A malha é a mesma base texturizada da 4.9, não um personagem fotorrealista novo. As trajetórias dos demais exercícios continuam para revisão individual.
 - APK de prévia isolada continua com package br.com.atlasfit.motionpreview. Não mesclar antes de resolver fonte 4.9 e assinatura da versão oficial.
+
+
+## 5.0.2 — melhoria visual em andamento
+- Feedback: preservar a apresentação em duas fases HD; remover sequência experimental de quatro imagens da esteira.
+- Novo mesh local ATLASMESH3 (17.290 vértices, 31.691 triângulos) com escultura suave e peças de roupa/tênis/cabelo, preservando rig e UVs. Continua com fallback para 4.9 e 4.5.
+- Pele em cor natural, textura de normais, materiais separados e iluminação key/fill/rim; equipamento arredondado e normal correta sob escala.
+- Fly: equipamento dedicado com braços articulados, pilha de pesos, apoios e acabamentos; câmera inicial frontal. Não é reprodução fotorrealista da ilustração de referência. As mãos ainda não têm rig de dedos; demais aparelhos mantêm a estrutura anterior.
+- Identificador de teste permanece isolado da 4.7; não mesclar na main.

@@ -12,3 +12,6 @@ Source: MakeHuman Community's CC0 natural male skin pack,
 https://static.makehumancommunity.org/assets/assetpacks/skins02.html
 Files: skins/mindfront_aksel_skin/Aksel_Skin_diffuse.png, Aksel_Skin_NRM.png and Aksel_Skin_SPEC.png.
 License: CC0 1.0 Universal. Adaptation: resized and encoded as WebP.
+
+
+ATHLETE Pro: derivative of the existing CC0 ATHLETE mesh, with local sculpt, clipped short/waistband shell, shoe lofts and hair shell. Source generator: tools/build_pro_mesh.py. Original texture maps unchanged.

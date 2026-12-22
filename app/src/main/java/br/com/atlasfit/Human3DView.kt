@@ -107,14 +107,14 @@ private fun floats(data:FloatArray):FloatBuffer=ByteBuffer.allocateDirect(data.s
 private fun shorts(data:ShortArray):ShortBuffer=ByteBuffer.allocateDirect(data.size*2).order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(data);position(0) }
 
 private class HumanRenderer(private val context:Context,private val exercise:String,private val failed:()->Unit):GLSurfaceView.Renderer {
-    var yaw=when { exercise=="treadmill"->78f; exercise in MotionCatalog.floorIds->65f; else->36f };var pitch=if(exercise in MotionCatalog.floorIds)25f else 8f;var distance=if(exercise=="treadmill")3.7f else 3.5f
+    var yaw=when { exercise=="treadmill"->78f; exercise=="pec_deck"->10f; exercise in MotionCatalog.floorIds->65f; else->36f };var pitch=if(exercise in MotionCatalog.floorIds)25f else 8f;var distance=when(exercise){"treadmill","pec_deck"->3.9f;else->3.5f}
     var playing=true;var slow=false;var time=0f;var volumeSkinning=true
     private val naturalGait=exercise in setOf("treadmill","home_walk","home_march")
     private var last=0L
     private var valid=false
     private var width=1;private var height=1
     private var program=0
-    private var vertex=0;private var normal=0;private var jointsAttr=0;private var weightsAttr=0;private var uvAttr=0;private var tangentAttr=0
+    private var vertex=0;private var normal=0;private var jointsAttr=0;private var weightsAttr=0;private var uvAttr=0;private var tangentAttr=0;private var materialAttr=0
     private var bonesU=0;private var vpU=0;private var modelU=0;private var modeU=0;private var colorU=0;private var exerciseU=0;private var eyeU=0;private var skinStyleU=0;private var realU=0;private var dualU=0
     private lateinit var mesh:FloatBuffer
     private var textured=false
@@ -145,18 +145,18 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             program=link(VERTEX,FRAGMENT)
             vertex=GL.glGetAttribLocation(program,"aPosition");normal=GL.glGetAttribLocation(program,"aNormal")
             jointsAttr=GL.glGetAttribLocation(program,"aJoints");weightsAttr=GL.glGetAttribLocation(program,"aWeights")
-            uvAttr=GL.glGetAttribLocation(program,"aUV");tangentAttr=GL.glGetAttribLocation(program,"aTangent")
+            uvAttr=GL.glGetAttribLocation(program,"aUV");tangentAttr=GL.glGetAttribLocation(program,"aTangent");materialAttr=GL.glGetAttribLocation(program,"aMaterial")
             skinSampler=GL.glGetUniformLocation(program,"uSkin");bumpSampler=GL.glGetUniformLocation(program,"uBump");specSampler=GL.glGetUniformLocation(program,"uSpec");texturedU=GL.glGetUniformLocation(program,"uTextured")
             bonesU=GL.glGetUniformLocation(program,"uBones[0]");vpU=GL.glGetUniformLocation(program,"uVP")
             modelU=GL.glGetUniformLocation(program,"uModel");modeU=GL.glGetUniformLocation(program,"uMode")
             colorU=GL.glGetUniformLocation(program,"uColor");exerciseU=GL.glGetUniformLocation(program,"uExercise")
             eyeU=GL.glGetUniformLocation(program,"uEye")
             skinStyleU=GL.glGetUniformLocation(program,"uSkinStyle");realU=GL.glGetUniformLocation(program,"uReal[0]");dualU=GL.glGetUniformLocation(program,"uDual[0]")
-            require(listOf(vertex,normal,jointsAttr,weightsAttr,bonesU,vpU,modelU,modeU,colorU,exerciseU,eyeU,skinStyleU,realU,dualU,uvAttr,tangentAttr,skinSampler,bumpSampler,specSampler,texturedU).all { it>=0 })
+            require(listOf(vertex,normal,jointsAttr,weightsAttr,bonesU,vpU,modelU,modeU,colorU,exerciseU,eyeU,skinStyleU,realU,dualU,uvAttr,tangentAttr,materialAttr,skinSampler,bumpSampler,specSampler,texturedU).all { it>=0 })
             val c=makeCube();cube=floats(c);cubeCount=c.size/6
             val cy=makeTube();tube=floats(cy);tubeCount=cy.size/6
             GL.glEnable(GL.GL_DEPTH_TEST);GL.glDisable(GL.GL_CULL_FACE)
-            GL.glClearColor(.035f,.057f,.075f,1f)
+            GL.glClearColor(.025f,.035f,.050f,1f)
             valid=true;last=0
         }catch(_:Exception){failed()}
     }
@@ -177,7 +177,8 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             "home_pullup"->1.25f
             "bench","incline","lying_curl"->.78f
             "leg_extension","leg_press","seated_curl","adductor","calf","bike"->.80f
-            "pec_deck","chest_press","shoulder_press","row_triangle","row_wide","row_machine","reverse_fly","hammer","preacher"->.90f
+            "pec_deck"->1.0f
+            "chest_press","shoulder_press","row_triangle","row_wide","row_machine","reverse_fly","hammer","preacher"->.90f
             else->1.02f
         };val cz=when(exercise){"pushdown"->.24f;"bench","incline"->-.22f;"overhead_triceps"->-.20f;"leg_press","row_triangle","row_wide"->.35f;"lying_curl"->.0f;else->0f}
         val a=rad(yaw);val b=rad(pitch)
@@ -199,11 +200,11 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
         GL.glUniform1i(exerciseU,if(naturalGait)18 else MotionCatalog.muscle(exercise))
         GL.glUniform1i(modeU,0);GL.glUniformMatrix4fv(modelU,1,false,neutral,0)
         GL.glUniform3f(colorU,.65f,.69f,.72f)
-        attr(mesh,vertex,3,20,0);attr(mesh,normal,3,20,3);attr(mesh,jointsAttr,4,20,6);attr(mesh,weightsAttr,4,20,10)
-        attr(mesh,uvAttr,2,20,14);attr(mesh,tangentAttr,4,20,16)
+        attr(mesh,vertex,3,21,0);attr(mesh,normal,3,21,3);attr(mesh,jointsAttr,4,21,6);attr(mesh,weightsAttr,4,21,10)
+        attr(mesh,uvAttr,2,21,14);attr(mesh,tangentAttr,4,21,16);attr(mesh,materialAttr,1,21,20)
         faces.position(0);GL.glDrawElements(GL.GL_TRIANGLES,faceCount*3,GL.GL_UNSIGNED_SHORT,faces)
         GL.glDisableVertexAttribArray(jointsAttr);GL.glDisableVertexAttribArray(weightsAttr)
-        GL.glDisableVertexAttribArray(uvAttr);GL.glDisableVertexAttribArray(tangentAttr)
+        GL.glDisableVertexAttribArray(uvAttr);GL.glDisableVertexAttribArray(tangentAttr);GL.glDisableVertexAttribArray(materialAttr);GL.glVertexAttrib1f(materialAttr,0f)
         GL.glVertexAttrib2f(uvAttr,0f,0f);GL.glVertexAttrib4f(tangentAttr,1f,0f,0f,1f)
         GL.glVertexAttrib4f(jointsAttr,0f,0f,0f,0f);GL.glVertexAttrib4f(weightsAttr,1f,0f,0f,0f)
         GL.glUniform1i(modeU,1)
@@ -218,13 +219,13 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                 dumbbell(left);dumbbell(right)
             }
             "bike"->bikeEquipment(pose.first,left,right)
-            "pec_deck","chest_press","shoulder_press"->{
+            "pec_deck"->pecDeckEquipment(left,right,t)
+            "chest_press","shoulder_press"->{
                 seat(pose.first[0],pose.first[1])
                 val shoulderY=transform(pose.first[1],joints[2]).y
                 for(sign in listOf(-1f,1f)){
                     val hand=if(sign>0)left else right
                     val pivot=when(exercise){
-                        "pec_deck"->V(sign*.56f,shoulderY,-.14f)
                         "shoulder_press"->V(sign*.46f,shoulderY+.48f,-.15f)
                         else->V(sign*.46f,shoulderY-.11f,-.18f)
                     }
@@ -945,37 +946,82 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
         }
     }
 
+    private fun pecDeckEquipment(left:V,right:V,t:Float){
+        val powder=floatArrayOf(.105f,.125f,.15f)
+        val chrome=floatArrayOf(.42f,.47f,.53f)
+        val upholstery=floatArrayOf(.06f,.075f,.087f)
+        val black=floatArrayOf(.045f,.055f,.065f)
+        val lime=floatArrayOf(.61f,.90f,.20f)
+        for(sign in listOf(-1f,1f)){
+            val hand=if(sign>0)left else right
+            box(V(sign*.50f,.055f,-.09f),V(.13f,.11f,1.03f),powder)
+            beam(V(sign*.50f,.105f,-.43f),V(sign*.50f,1.73f,-.43f),.10f,.12f,powder)
+            beam(V(sign*.50f,1.73f,-.43f),V(sign*.43f,1.87f,-.25f),.12f,.10f,powder)
+            beam(V(sign*.43f,1.87f,-.25f),V(sign*.38f,1.87f,.04f),.10f,.10f,powder)
+            rod(V(sign*.38f,1.79f,.04f),V(sign*.38f,1.93f,.04f),.073f,chrome)
+            val pivot=V(sign*.38f,1.79f,.04f)
+            val outer=V(hand.x,1.66f,hand.z)
+            val mid=(pivot+outer)*.5f+V(0f,.018f,0f)
+            beam(pivot,mid,.09f,.075f,powder);beam(mid,outer,.09f,.075f,powder)
+            beam(outer,hand+V(0f,.12f,0f),.058f,.055f,powder)
+            rod(hand-V(0f,.13f,0f),hand+V(0f,.13f,0f),.023f,black)
+            rod(hand+V(0f,.105f,0f),hand+V(0f,.14f,0f),.030f,chrome)
+            rod(hand-V(0f,.14f,0f),hand-V(0f,.105f,0f),.030f,chrome)
+        }
+        box(V(0f,1.85f,-.36f),V(1.07f,.10f,.12f),powder)
+        box(V(0f,.09f,-.46f),V(1.10f,.12f,.14f),powder)
+        box(V(0f,.85f,-.135f),V(.38f,.61f,.10f),upholstery)
+        box(V(0f,.445f,.08f),V(.44f,.09f,.39f),upholstery)
+        box(V(0f,.24f,0f),V(.12f,.44f,.12f),powder)
+        box(V(0f,.06f,.08f),V(.59f,.09f,.14f),powder)
+        for(x in listOf(.41f,.56f))rod(V(x,.17f,-.38f),V(x,1.48f,-.38f),.015f,chrome)
+        for(i in 0..12){
+            val lift=if(i>=6)t*.12f else 0f
+            box(V(.485f,.20f+.033f*i+lift,-.38f),V(.285f,.027f,.19f),powder)
+        }
+        box(V(.485f,.398f+.12f*t,-.27f),V(.055f,.023f,.035f),lime)
+        rod(V(.485f,.63f+.12f*t,-.38f),V(.485f,1.71f,-.38f),.005f,black)
+    }
+    private fun beam(a:V,b:V,width:Float,depth:Float,color:FloatArray){
+        val d=b-a;val m=rotation(V(0f,1f,0f),d)
+        val c=(a+b)*.5f;m[12]=c.x;m[13]=c.y;m[14]=c.z
+        Matrix.scaleM(m,0,width,d.len().coerceAtLeast(.001f),depth)
+        drawObject(cube,cubeCount,m,color)
+    }
+
     private fun loadMesh(){
-        // Recover the textured ATHLETE model from the user's released 4.9 APK.
-        // If unavailable, keep the original mesh as a safe fallback.
-        textured=runCatching {
+        // Versioned assets: the anatomy and garments remain a local skinned mesh.
+        fun compressed(path:String,format:Int)=runCatching {
             val inflater=Inflater(true)
             try {
-                InflaterInputStream(context.assets.open("anatomy/athlete.mesh.deflate"),inflater).bufferedReader().use { readMesh(it,true) }
+                InflaterInputStream(context.assets.open(path),inflater).bufferedReader().use { readMesh(it,format) }
             } finally { inflater.end() }
         }.isSuccess
-        if(!textured)context.assets.open("anatomy/human.mesh").bufferedReader().use { readMesh(it,false) }
+        textured=compressed("anatomy/athlete-pro.mesh.deflate",3) ||
+            compressed("anatomy/athlete.mesh.deflate",2)
+        if(!textured)context.assets.open("anatomy/human.mesh").bufferedReader().use { readMesh(it,1) }
     }
-    private fun readMesh(r:java.io.BufferedReader,athlete:Boolean){
-        val header=r.readLine().split(" ");require(header[0]==if(athlete)"ATLASMESH2" else "ATLASMESH1")
+    private fun readMesh(r:java.io.BufferedReader,format:Int){
+        val header=r.readLine().split(" ");require(header[0]=="ATLASMESH$format")
         val count=header[1].toInt();faceCount=header[2].toInt();require(count in 1..65535 && faceCount in 1..100000)
         fun readV():V { val p=r.readLine().split(" ").map(String::toFloat);return V(p[0],p[1],p[2]) }
         joints=List(12){readV()};wrists=List(2){readV()}
-        val vertices=FloatArray(count*20)
-        val columns=if(athlete)16 else 14
+        val vertices=FloatArray(count*21)
+        val columns=if(format==3)17 else if(format==2)16 else 14
         for(i in 0 until count){
             val row=r.readLine().split(" ");require(row.size==columns)
-            for(j in 0 until columns)vertices[i*20+j]=row[j].toFloat()
+            for(j in 0 until minOf(columns,16))vertices[i*21+j]=row[j].toFloat()
+            if(format==3)vertices[i*21+20]=row[16].toFloat().also { require(it in 0f..5f) }
         }
         val indices=ShortArray(faceCount*3)
         for(i in 0 until faceCount){val row=r.readLine().split(" ");for(j in 0..2)indices[i*3+j]=row[j].toInt().also { require(it in 0 until count) }.toShort()}
         // UV-aware tangent space for normal mapping; interpolate tangent and normal with the skin.
-        MeshTangents.fill(vertices,indices,20)
+        MeshTangents.fill(vertices,indices,21)
         soles=List(2){ side->
             val joint=8+3*side;val ankle=joints[joint]
             val points=ArrayList<TreadmillMotion.Sole>()
             for(i in 0 until count){
-                val offset=i*20
+                val offset=i*21
                 val y=vertices[offset+1]
                 if(y>ankle.y+.035f)continue
                 var weight=0f
@@ -1032,11 +1078,20 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
     }
     private fun makeCube():FloatArray{
         val out=ArrayList<Float>();val axes=listOf(V(1f,0f,0f),V(-1f,0f,0f),V(0f,1f,0f),V(0f,-1f,0f),V(0f,0f,1f),V(0f,0f,-1f))
+        val grid=floatArrayOf(-.5f,-.43f,.43f,.5f)
         for(n in axes){
             val u=if(abs(n.y)>.5f)V(1f,0f,0f) else V(0f,1f,0f)
-            val v=n.cross(u);val c=n*.5f
-            val q=listOf(c-u*.5f-v*.5f,c+u*.5f-v*.5f,c+u*.5f+v*.5f,c-u*.5f+v*.5f)
-            for(i in listOf(0,1,2,0,2,3)){val p=q[i];out.addAll(listOf(p.x,p.y,p.z,n.x,n.y,n.z))}
+            val v=n.cross(u)
+            fun emit(a:Float,b:Float){
+                val p=n*.5f+u*a+v*b
+                val core=V(p.x.coerceIn(-.43f,.43f),p.y.coerceIn(-.43f,.43f),p.z.coerceIn(-.43f,.43f))
+                val norm=(p-core).unit();val q=core+norm*.07f
+                out.addAll(listOf(q.x,q.y,q.z,norm.x,norm.y,norm.z))
+            }
+            for(i in 0..2)for(j in 0..2){
+                val a=grid[i];val b=grid[i+1];val c=grid[j];val d=grid[j+1]
+                emit(a,c);emit(b,c);emit(b,d);emit(a,c);emit(b,d);emit(a,d)
+            }
         }
         return out.toFloatArray()
     }
@@ -1070,6 +1125,7 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             attribute vec4 aWeights;
             attribute vec2 aUV;
             attribute vec4 aTangent;
+            attribute float aMaterial;
             uniform mat4 uBones[12];
             uniform vec4 uReal[12];
             uniform vec4 uDual[12];
@@ -1139,9 +1195,10 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                     if(uExercise==16)h=step(x,0.23)*step(0.72,y)*step(y,1.02)*step(z,0.0);
                     if(uExercise==17)h=step(0.06,x)*step(x,0.22)*step(0.95,y)*step(y,1.22)*step(z,0.015);
                     base=mix(base,vec3(0.49,0.87,0.23),h);
-                    float shorts=smoothstep(0.728,0.742,y)*(1.0-smoothstep(0.995,1.008,y))*step(x,0.32);
+                    float shorts=smoothstep(0.655,0.668,y)*(1.0-smoothstep(1.018,1.026,y))*step(x,0.36);
                     float shoes=1.0-smoothstep(0.078,0.088,y);
                     vMaterial=vec3(1.0,max(shorts,shoes),h);
+                    if(aMaterial>0.5)vMaterial.y=aMaterial;
                     vColor=mix(base,vec3(0.075,0.10,0.12),max(shorts,shoes));
                     if(uExercise==18){
                         // Feathered regional highlights on the anatomical model.
@@ -1159,7 +1216,10 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                         vMaterial.z=max(max(quad,calf),max(ham,tib));
                     }
                 }else{
-                    p=uModel*p;vNormal=normalize((uModel*vec4(aNormal,0.0)).xyz);vColor=uColor;
+                    p=uModel*p;
+                    vec3 nx=uModel[0].xyz,ny=uModel[1].xyz,nz=uModel[2].xyz;
+                    vNormal=normalize(nx*aNormal.x/max(dot(nx,nx),0.000001)+ny*aNormal.y/max(dot(ny,ny),0.000001)+nz*aNormal.z/max(dot(nz,nz),0.000001));
+                    vColor=uColor;
                 }
                 vWorld=p.xyz;
                 gl_Position=uVP*p;
@@ -1181,34 +1241,46 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             void main(){
                 vec3 n=normalize(vNormal);
                 vec3 material=vColor;
-                float specStrength=0.14;
-                if(vMaterial.x>0.5 && uTextured==1 && vMaterial.y<0.98){
-                    // Desaturated skin retains facial features and surface anatomy;
-                    // the green/amber muscle overlay stays independent of material.
-                    vec3 tex=texture2D(uSkin,vUV).rgb;
-                    float luma=dot(tex,vec3(0.299,0.587,0.114));
-                    float surface=clamp(luma/0.68,0.28,1.24);
-                    material=mix(material*surface,material,vMaterial.y);
-                    vec3 t=normalize(vTangent.xyz-n*dot(n,vTangent.xyz));
-                    vec3 b=normalize(cross(n,t))*vTangent.w;
-                    vec3 normalMap=texture2D(uBump,vUV).rgb*2.0-1.0;
-                    normalMap=normalize(mix(vec3(0.0,0.0,1.0),normalMap,0.58*(1.0-vMaterial.y)));
-                    n=normalize(mat3(t,b,n)*normalMap);
-                    specStrength=mix(0.10+0.22*texture2D(uSpec,vUV).r,0.08,vMaterial.y);
-                }
-                vec3 keyDir=normalize(vec3(0.6,0.9,0.7));
-                float key=max(0.0,dot(n,keyDir));
-                float fill=max(0.0,dot(n,normalize(vec3(-0.8,0.25,-0.3))));
-                float light=0.44+0.62*key+0.23*fill;
-                vec3 result=material*light;
+                float cloth=vMaterial.y;
+                float specStrength=0.18;
+                float gloss=28.0;
                 if(vMaterial.x>0.5){
-                    vec3 viewDir=normalize(uEye-vWorld);
-                    float spec=pow(max(0.0,dot(n,normalize(keyDir+viewDir))),26.0);
-                    float rim=pow(1.0-max(0.0,dot(n,viewDir)),3.0);
-                    result=material*(0.31+0.70*key+0.32*fill)+vec3(specStrength)*spec+vec3(0.09,0.12,0.16)*rim;
+                    // Native skin color, normal detail and independent exercise overlay.
+                    if(uTextured==1 && cloth<0.98){
+                        vec3 tex=texture2D(uSkin,vUV).rgb*vec3(0.88,0.77,0.68);
+                        material=mix(tex,vColor,clamp(vMaterial.z*0.85,0.0,0.88));
+                        material=mix(material,vec3(0.055,0.067,0.078),cloth);
+                        vec3 t=normalize(vTangent.xyz-n*dot(n,vTangent.xyz));
+                        vec3 b=normalize(cross(n,t))*vTangent.w;
+                        vec3 map=texture2D(uBump,vUV).rgb*2.0-1.0;
+                        map=normalize(mix(vec3(0.0,0.0,1.0),map,0.70*(1.0-cloth)));
+                        n=normalize(mat3(t,b,n)*map);
+                        specStrength=mix(0.10+0.20*texture2D(uSpec,vUV).r,0.07,cloth);
+                    }
+                    if(cloth>=0.98){
+                        material=vec3(0.055,0.065,0.078);
+                        if(cloth>1.5 && cloth<2.5)material=vec3(0.075,0.083,0.091);
+                        if(cloth>2.5 && cloth<3.5)material=vec3(0.25,0.27,0.29);
+                        if(cloth>3.5 && cloth<4.5)material=vec3(0.088,0.055,0.035);
+                        if(cloth>4.5)material=vec3(0.039,0.046,0.052);
+                        float grain=0.94+0.06*sin(vUV.x*170.0)*sin(vUV.y*181.0);
+                        material*=grain;specStrength=0.065;gloss=18.0;
+                    }
                 }
+                vec3 keyDir=normalize(vec3(-0.65,0.88,0.80));
+                vec3 fillDir=normalize(vec3(0.75,0.28,0.55));
+                vec3 rimDir=normalize(vec3(0.20,0.65,-0.85));
+                vec3 viewDir=normalize(uEye-vWorld);
+                float key=max(0.0,dot(n,keyDir));
+                float fill=max(0.0,dot(n,fillDir));
+                float back=max(0.0,dot(n,rimDir));
+                float spec=pow(max(0.0,dot(n,normalize(keyDir+viewDir))),gloss);
+                float rim=pow(1.0-max(0.0,dot(n,viewDir)),3.0)*back;
+                vec3 lighting=vec3(0.20)+vec3(0.94,0.83,0.73)*key+vec3(0.36,0.43,0.53)*fill+vec3(0.12,0.18,0.24)*back;
+                vec3 result=material*lighting+vec3(1.0,0.91,0.80)*specStrength*spec+vec3(0.22,0.28,0.36)*rim;
                 gl_FragColor=vec4(result,1.0);
             }
         """.trimIndent()
     }
 }
+
