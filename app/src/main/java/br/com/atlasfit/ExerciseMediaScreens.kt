@@ -66,8 +66,8 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         toggle=ui.button(row,"Pausar",weighted=true,primary=true) { playing=!playing;scene.play(playing);toggle.text=if(playing)"Pausar" else "Reproduzir" }
         ui.button(row,"Reiniciar",weighted=true) { scene.restart() }
         val phases=ui.row(body)
-        ui.button(phases,if(guide.id=="treadmill")"Passo 1" else "Início",weighted=true){playing=false;scene.seek(false);toggle.text="Reproduzir"}
-        ui.button(phases,if(guide.id=="treadmill")"Passo 2" else "Final",weighted=true){playing=false;scene.seek(true);toggle.text="Reproduzir"}
+        for(i in 0..3)ui.button(phases,"${i+1}",weighted=true){playing=false;scene.seekPhase(i);toggle.text="Reproduzir"}
+        ui.line(body,"Quatro posições · selecione 1 a 4 para examinar o gesto",12,mutedColor)
         val angles=ui.row(body)
         ui.button(angles,"Frente",weighted=true) { scene.angle(0f) }
         ui.button(angles,"Perfil",weighted=true) { scene.angle(90f) }
@@ -138,25 +138,37 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         dlg.show()
     }
 
+    private fun phaseAssets(id:String):List<String>?=when(id){
+        "treadmill"->(0..3).map { "motion_phases/treadmill_$it.webp" }
+        "front_raise","incline","pec_deck"->listOf("motion_render/${id}_start.webp","motion_render/${id}_end.webp")
+        else->null
+    }
+
     private fun movement(exercise: Exercise, guide: ExerciseGuide) {
         val body = dialogBody()
         val art = ExerciseArt.phase(ui, guide)
-        body.addView(art, LinearLayout.LayoutParams(-1, ui.dp(245)))
+        body.addView(art, LinearLayout.LayoutParams(-1, ui.dp(285)))
         val caption = ui.line(body, "Fase 1 de 2 · Início", 13, accentColor, bold = true)
-        ui.line(body,"Duas poses ilustrativas. Para movimento real, veja o vídeo.",12,mutedColor)
+        val desc=ui.line(body,"Poses originais. Para movimento real, veja o vídeo.",12,mutedColor)
         val phases = ui.row(body)
         lateinit var animationButton: Button
         var playing = true
         var hold = FRAME_HOLD_MS
+        var enhanced=false
+        var count=2
+        val alt=phaseAssets(guide.id)
+        val phaseButtons=mutableListOf<Button>()
 
         fun showFrame(phase: Int) {
-            art.frame = phase
-            caption.text = if (phase == 0) "Fase 1 de 2 · Início" else "Fase 2 de 2 · Final"
+            art.frame=phase
+            val label=if(count==4)listOf("Contato inicial","Passagem","Contato oposto","Passagem oposta")[phase]
+                else if(phase==0)"Início" else "Final"
+            caption.text="Fase ${phase+1} de $count · $label"
         }
         val playback = object : Runnable {
             override fun run() {
                 if (!playing || !art.isAttachedToWindow) return
-                showFrame(1 - art.frame)
+                showFrame((art.frame+1)%count)
                 art.postDelayed(this, hold)
             }
         }
@@ -166,13 +178,34 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
             animationButton.text = if (enabled) "Pausar" else "▶  Reproduzir"
             if (enabled) art.postDelayed(playback, hold)
         }
-
-        ui.button(phases, "Início", weighted = true) { play(false); showFrame(0) }
-        ui.button(phases, "Final", weighted = true) { play(false); showFrame(1) }
-        animationButton = ui.button(phases, "Pausar", weighted = true, primary = true) { play(!playing) }
+        fun mode(enable:Boolean){
+            enhanced=enable
+            count=if(enhanced)alt?.size?:2 else 2
+            art.setSequence(guide.movementPath,count,if(enhanced)alt else null)
+            desc.text=if(enhanced && count==4)"Quatro poses renderizadas separadamente · prévia; sem deformação de imagem."
+                else if(enhanced)"Ilustrações de alta resolução recuperadas da versão 4.9." else "Poses originais preservadas. Para movimento real, veja o vídeo."
+            for(i in 0..3){
+                phaseButtons[i].visibility=if(i<count)android.view.View.VISIBLE else android.view.View.GONE
+                phaseButtons[i].text=if(count==2)if(i==0)"Início" else "Final" else "${i+1}"
+            }
+            showFrame(0);play(playing)
+        }
+        for(i in 0..3){phaseButtons.add(ui.button(phases,"${i+1}",weighted=true){play(false);showFrame(i)})}
+        animationButton=ui.button(body,"Pausar",primary=true){play(!playing)}
         val speeds=ui.row(body)
-        ui.button(speeds,"Ritmo normal",weighted=true) { hold=FRAME_HOLD_MS;play(playing) }
-        ui.button(speeds,"Câmera lenta",weighted=true) { hold=1800L;play(playing) }
+        ui.button(speeds,"Ritmo normal",weighted=true) { hold=if(count==4)520L else FRAME_HOLD_MS;play(playing) }
+        ui.button(speeds,"Câmera lenta",weighted=true) { hold=if(count==4)1050L else 1800L;play(playing) }
+        if(alt!=null){
+            lateinit var switch:Button
+            switch=ui.button(body,"Ver poses originais") {
+                mode(!enhanced)
+                hold=if(count==4)520L else FRAME_HOLD_MS
+                switch.text=if(enhanced)"Ver poses originais" else if(alt.size==4)"Ver sequência de 4 fases" else "Ver poses HD"
+                play(playing)
+            }
+            mode(true)
+            hold=if(count==4)520L else FRAME_HOLD_MS
+        } else mode(false)
         muscleLegend(body, guide)
         videoButton(body, exercise)
 

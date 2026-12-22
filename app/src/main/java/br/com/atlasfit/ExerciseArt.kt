@@ -15,10 +15,15 @@ import kotlin.math.min
 
 internal class ExerciseArt(
     context: Context,
-    private val asset: String,
-    private val frameCount: Int = 1,
+    private var asset: String,
+    private var frameCount: Int = 1,
     firstFrame: Int = 0
 ) : View(context) {
+    private var separateFrames:List<String>?=null
+    fun setSequence(assetPath:String,count:Int,paths:List<String>?=null){
+        require(count>0 && (paths==null || paths.size==count))
+        asset=assetPath;frameCount=count;separateFrames=paths;frame=0;invalidate()
+    }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val source = Rect()
     private val target = RectF()
@@ -51,22 +56,24 @@ internal class ExerciseArt(
             canvas.drawText("TEXTUAL",width/2f,height/2f+paint.textSize+4f,paint)
             paint.textAlign=Paint.Align.LEFT;return
         }
-        val cellWidth = bitmap.width / frameCount
+        val cellWidth = if(separateFrames==null)bitmap.width / frameCount else bitmap.width
         val ratio = min(width / cellWidth.toFloat(), height / bitmap.height.toFloat())
         val drawWidth = cellWidth * ratio
         val drawHeight = bitmap.height * ratio
         val left = (width - drawWidth) / 2
         val top = (height - drawHeight) / 2
-        source.set(frame * cellWidth, 0, (frame + 1) * cellWidth, bitmap.height)
+        val cell=if(separateFrames==null)frame else 0
+        source.set(cell * cellWidth, 0, (cell + 1) * cellWidth, bitmap.height)
         target.set(left, top, left + drawWidth, top + drawHeight)
         canvas.drawBitmap(bitmap, source, target, paint)
     }
 
     private fun load(sample: Int): Bitmap? {
-        val key = "$asset/$sample"
+        val path=separateFrames?.getOrNull(frame) ?: asset
+        val key = "$path/$sample"
         cache.get(key)?.let { return it }
         return try {
-            context.assets.open(asset).use { stream ->
+            context.assets.open(path).use { stream ->
                 BitmapFactory.decodeStream(stream, null, BitmapFactory.Options().apply {
                     inSampleSize = sample
                 })

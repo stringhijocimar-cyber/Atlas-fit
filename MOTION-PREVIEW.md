@@ -18,3 +18,13 @@
 - Apenas depois de aprovar a prova visual, consolidar a fonte 4.9, reassinar corretamente, revisar trajetórias restantes e restaurar o identificador e versão oficiais.
 
 Os métodos são ilustrações procedurais sobre a malha existente, não captura de movimento, não modelo fotorealista nem validação biomecânica.
+
+
+## 5.0.1 — Athlete + fases
+Feedback de homologação: 51/51 animações requerem ajuste visual; pausa, cronômetro, fluidez e isolamento aprovados pelo usuário. Não declarar animações aprovadas sem reteste.
+- Modelo ATLASMESH2 (14.517 vértices / 26.756 faces), mapas de cor, normal e especular recuperados da release 4.9, licença CC0 preservada. O arquivo .deflate é o conteúdo original athlete.mesh comprimido; descompressão raw no Android. Fallback para human.mesh se arquivo não estiver disponível. Material anatômico cinza, detalhes de pele e iluminação em tempo real; o novo shader foi compilado e linkado em Mesa OpenGL ES 2.0, ainda precisa de teste no Android.
+- Quatro posições manuais no visualizador 3D dos 51 exercícios; ciclo completo para cardio e quatro pontos do gesto para força. Isometrias não têm quatro poses distintas. Pausa/reinício/velocidade preservados.
+- Caminhada em esteira: sequência piloto de quatro renders independentes, sem interpolação de bitmap. As poses clássicas ficam acessíveis. Elevação frontal, supino inclinado e fly têm os pares HD recuperados do APK 4.9. Outras poses antigas continuam com duas imagens.
+- Caminhada e marcha em casa passam a usar o ciclo de apoio/balanço e braços da esteira, adaptado ao chão.
+- **Não é captura de movimento ou novo rig clínico:** 12 transformações ósseas, mãos e equipamentos simplificados, regiões musculares aproximadas. Não é uma homologação visual. A malha é a mesma base texturizada da 4.9, não um personagem fotorrealista novo. As trajetórias dos demais exercícios continuam para revisão individual.
+- APK de prévia isolada continua com package br.com.atlasfit.motionpreview. Não mesclar antes de resolver fonte 4.9 e assinatura da versão oficial.
