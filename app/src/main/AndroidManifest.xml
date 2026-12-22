@@ -4,11 +4,11 @@
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="false"
         android:icon="@drawable/atlas_icon"
-        android:label="STRONGHI"
+        android:label="STRONGHI Motion Preview"
         android:theme="@style/AtlasTheme"
         android:usesCleartextTraffic="false">
         <activity
-            android:name=".MainActivity"
+            android:name="br.com.atlasfit.MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">

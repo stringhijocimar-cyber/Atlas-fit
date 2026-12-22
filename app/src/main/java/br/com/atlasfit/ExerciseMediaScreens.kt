@@ -55,10 +55,10 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
 
     private fun threeD(exercise:Exercise,guide:ExerciseGuide) {
         val body=dialogBody()
-        ui.line(body,"STRONGHI 3D · MALHA HUMANA ARTICULADA",11,accentColor,bold=true)
+        ui.line(body,"STRONGHI MOTION · PRÉVIA 3D",11,accentColor,bold=true)
         val scene=Human3DView(ui,guide.id) { ui.message("Visualizador 3D indisponível neste aparelho. Consulte as instruções e o vídeo.") }
         body.addView(scene,LinearLayout.LayoutParams(-1,ui.dp(340)))
-        ui.line(body,"Arraste para girar · dois dedos para ampliar",13,mutedColor)
+        ui.line(body,if(guide.id=="treadmill")"Ciclo de caminhada contínuo · arraste para girar · dois dedos para ampliar" else "Arraste para girar · dois dedos para ampliar",13,mutedColor)
         val row=ui.row(body)
         var playing=true
         var slow=false
@@ -66,14 +66,20 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         toggle=ui.button(row,"Pausar",weighted=true,primary=true) { playing=!playing;scene.play(playing);toggle.text=if(playing)"Pausar" else "Reproduzir" }
         ui.button(row,"Reiniciar",weighted=true) { scene.restart() }
         val phases=ui.row(body)
-        ui.button(phases,"Início",weighted=true){playing=false;scene.seek(false);toggle.text="Reproduzir"}
-        ui.button(phases,"Final",weighted=true){playing=false;scene.seek(true);toggle.text="Reproduzir"}
+        ui.button(phases,if(guide.id=="treadmill")"Passo 1" else "Início",weighted=true){playing=false;scene.seek(false);toggle.text="Reproduzir"}
+        ui.button(phases,if(guide.id=="treadmill")"Passo 2" else "Final",weighted=true){playing=false;scene.seek(true);toggle.text="Reproduzir"}
         val angles=ui.row(body)
         ui.button(angles,"Frente",weighted=true) { scene.angle(0f) }
         ui.button(angles,"Perfil",weighted=true) { scene.angle(90f) }
         ui.button(angles,"Costas",weighted=true) { scene.angle(180f) }
         lateinit var speed:Button
         speed=ui.button(body,"Velocidade: normal") { slow=!slow;scene.slow(slow);speed.text=if(slow)"Velocidade: lenta" else "Velocidade: normal" }
+        var preserve=true
+        lateinit var skin:Button
+        skin=ui.button(body,"Malha: preservar volume") {
+            preserve=!preserve;scene.preserveVolume(preserve)
+            skin.text=if(preserve)"Malha: preservar volume" else "Malha: original (comparação)"
+        }
         muscleLegend(body,guide)
         ui.line(body,"Modelo 3D com regiões musculares aproximadas; animação ilustrativa, não captura de movimento. Consulte o vídeo para técnica e ajuste do aparelho.",13,mutedColor)
         ui.section(body,"Execução")

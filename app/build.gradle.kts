@@ -10,11 +10,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "br.com.atlasfit"
+        // Preview only: install beside the existing STRONGHI without sharing its data.
+        applicationId = "br.com.atlasfit.motionpreview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "4.5"
+        versionCode = 1
+        versionName = "5.0.0"
     }
 
     compileOptions {

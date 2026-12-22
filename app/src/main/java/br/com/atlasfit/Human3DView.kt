@@ -37,6 +37,7 @@ internal class Human3DView(context:Context, id:String, failed:()->Unit):GLSurfac
     }
     fun play(value:Boolean)=queueEvent { engine.playing=value }
     fun slow(value:Boolean)=queueEvent { engine.slow=value }
+    fun preserveVolume(value:Boolean)=queueEvent { engine.volumeSkinning=value }
     fun restart()=queueEvent { engine.time=0f }
     fun seek(end:Boolean)=queueEvent { engine.playing=false;engine.time=if(end).5f else 0f }
     fun angle(value:Float)=queueEvent { engine.yaw=value;engine.pitch=8f }
@@ -97,23 +98,25 @@ private fun floats(data:FloatArray):FloatBuffer=ByteBuffer.allocateDirect(data.s
 private fun shorts(data:ShortArray):ShortBuffer=ByteBuffer.allocateDirect(data.size*2).order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(data);position(0) }
 
 private class HumanRenderer(private val context:Context,private val exercise:String,private val failed:()->Unit):GLSurfaceView.Renderer {
-    var yaw=if(exercise in MotionCatalog.floorIds)65f else 36f;var pitch=if(exercise in MotionCatalog.floorIds)25f else 8f;var distance=3.5f
-    var playing=true;var slow=false;var time=0f
+    var yaw=when { exercise=="treadmill"->78f; exercise in MotionCatalog.floorIds->65f; else->36f };var pitch=if(exercise in MotionCatalog.floorIds)25f else 8f;var distance=if(exercise=="treadmill")3.7f else 3.5f
+    var playing=true;var slow=false;var time=0f;var volumeSkinning=true
     private var last=0L
     private var valid=false
     private var width=1;private var height=1
     private var program=0
     private var vertex=0;private var normal=0;private var jointsAttr=0;private var weightsAttr=0
-    private var bonesU=0;private var vpU=0;private var modelU=0;private var modeU=0;private var colorU=0;private var exerciseU=0
+    private var bonesU=0;private var vpU=0;private var modelU=0;private var modeU=0;private var colorU=0;private var exerciseU=0;private var eyeU=0;private var skinStyleU=0;private var realU=0;private var dualU=0
     private lateinit var mesh:FloatBuffer
     private lateinit var faces:ShortBuffer
     private lateinit var joints:List<V>
     private lateinit var wrists:List<V>
+    private lateinit var soles:List<List<TreadmillMotion.Sole>>
     private var faceCount=0
     private lateinit var cube:FloatBuffer
     private lateinit var tube:FloatBuffer
     private var cubeCount=0;private var tubeCount=0
     private val skinMatrices=FloatArray(12*16)
+    private val realQuaternions=FloatArray(12*4);private val dualQuaternions=FloatArray(12*4)
     private val projection=FloatArray(16);private val view=FloatArray(16);private val vp=FloatArray(16)
     private val neutral=matrix()
     private val metal=floatArrayOf(.29f,.35f,.39f)
@@ -130,7 +133,9 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             bonesU=GL.glGetUniformLocation(program,"uBones[0]");vpU=GL.glGetUniformLocation(program,"uVP")
             modelU=GL.glGetUniformLocation(program,"uModel");modeU=GL.glGetUniformLocation(program,"uMode")
             colorU=GL.glGetUniformLocation(program,"uColor");exerciseU=GL.glGetUniformLocation(program,"uExercise")
-            require(listOf(vertex,normal,jointsAttr,weightsAttr,bonesU,vpU,modelU,modeU,colorU,exerciseU).all { it>=0 })
+            eyeU=GL.glGetUniformLocation(program,"uEye")
+            skinStyleU=GL.glGetUniformLocation(program,"uSkinStyle");realU=GL.glGetUniformLocation(program,"uReal[0]");dualU=GL.glGetUniformLocation(program,"uDual[0]")
+            require(listOf(vertex,normal,jointsAttr,weightsAttr,bonesU,vpU,modelU,modeU,colorU,exerciseU,eyeU,skinStyleU,realU,dualU).all { it>=0 })
             val c=makeCube();cube=floats(c);cubeCount=c.size/6
             val cy=makeTube();tube=floats(cy);tubeCount=cy.size/6
             GL.glEnable(GL.GL_DEPTH_TEST);GL.glDisable(GL.GL_CULL_FACE)
@@ -143,7 +148,8 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
         GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT)
         if(!valid)return
         val now=SystemClock.uptimeMillis()
-        if(playing && last!=0L)time=(time+(now-last).coerceAtMost(80).toFloat()/(if(slow)7600f else 4300f))%1f
+        val period=if(exercise=="treadmill")TreadmillMotion.strideMs*(if(slow)2f else 1f) else if(slow)7600f else 4300f
+        if(playing && last!=0L)time=(time+(now-last).coerceAtMost(80).toFloat()/period)%1f
         last=now
         val t=(1f-cos(time*2f*PI.toFloat()))*.5f
         val aspect=width.toFloat()/height
@@ -158,13 +164,20 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             else->1.02f
         };val cz=when(exercise){"pushdown"->.24f;"bench","incline"->-.22f;"overhead_triceps"->-.20f;"leg_press","row_triangle","row_wide"->.35f;"lying_curl"->.0f;else->0f}
         val a=rad(yaw);val b=rad(pitch)
-        Matrix.setLookAtM(view,0,cx+distance*sin(a)*cos(b),cy+distance*sin(b),cz+distance*cos(a)*cos(b),cx,cy,cz,0f,1f,0f)
+        val eye=V(cx+distance*sin(a)*cos(b),cy+distance*sin(b),cz+distance*cos(a)*cos(b))
+        Matrix.setLookAtM(view,0,eye.x,eye.y,eye.z,cx,cy,cz,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0)
         GL.glUseProgram(program);GL.glUniformMatrix4fv(vpU,1,false,vp,0)
+        GL.glUniform3f(eyeU,eye.x,eye.y,eye.z)
         val pose=pose(t)
-        pose.first.forEachIndexed { i,m->m.copyInto(skinMatrices,i*16) }
+        pose.first.forEachIndexed { i,m->
+            m.copyInto(skinMatrices,i*16)
+            RigidSkinning.encode(m,realQuaternions,dualQuaternions,i*4)
+        }
+        GL.glUniform1i(skinStyleU,if(volumeSkinning)1 else 0)
+        GL.glUniform4fv(realU,12,realQuaternions,0);GL.glUniform4fv(dualU,12,dualQuaternions,0)
         GL.glUniformMatrix4fv(bonesU,12,false,skinMatrices,0)
-        GL.glUniform1i(exerciseU,MotionCatalog.muscle(exercise))
+        GL.glUniform1i(exerciseU,if(exercise=="treadmill")18 else MotionCatalog.muscle(exercise))
         GL.glUniform1i(modeU,0);GL.glUniformMatrix4fv(modelU,1,false,neutral,0)
         GL.glUniform3f(colorU,.65f,.69f,.72f)
         attr(mesh,vertex,3,14,0);attr(mesh,normal,3,14,3);attr(mesh,jointsAttr,4,14,6);attr(mesh,weightsAttr,4,14,10)
@@ -222,16 +235,7 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                 rod(top,(left+right)*.5f,.008f,metal)
                 rod(left,right,.021f,metal)
             }
-            "treadmill"->{
-                box(V(0f,.035f,.04f),V(.83f,.09f,1.68f),metal)
-                box(V(0f,.085f,.04f),V(.70f,.018f,1.49f),dark)
-                for(sign in listOf(-1f,1f)){
-                    box(V(sign*.43f,.70f,.69f),V(.055f,1.3f,.065f),metal)
-                    rod(V(sign*.43f,1.28f,.69f),V(sign*.43f,1.16f,.25f),.028f,metal)
-                }
-                box(V(0f,1.29f,.67f),V(.78f,.12f,.19f),dark)
-                box(V(0f,1.357f,.66f),V(.32f,.012f,.11f),floatArrayOf(.25f,.50f,.37f))
-            }
+            "treadmill"->treadmillEquipment()
             "pushdown"->{
                 val top=V(0f,2.02f,.72f)
                 for(s in listOf(-1f,1f)){
@@ -294,7 +298,7 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             }
             prone->V(pelvis.x,.63f,0f)
             seated->V(pelvis.x,when(exercise){"bike"->.92f;"leg_press"->.48f;"bench","incline"->.61f;else->.56f},pelvis.z)
-            walking->pelvis+V(0f,.055f-.014f*cos(time*4f*PI.toFloat()),0f)
+            walking->pelvis+V(TreadmillMotion.sway(time),TreadmillMotion.pelvisY(time),0f)
             else->pelvis
         }
         val torsoAngle=when {
@@ -306,10 +310,17 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             cycling->15f
             squat->26f*t
             exercise=="overhead_triceps"->9f
+            walking->3f
             else->0f
         }
-        val torsoRotation=matrix().apply{Matrix.rotateM(this,0,torsoAngle,1f,0f,0f)}
-        m[0]=around(pelvis,rootTarget,if(prone)torsoRotation else matrix())
+        val torsoRotation=matrix().apply{
+            if(walking)Matrix.rotateM(this,0,TreadmillMotion.torsoTwist(time),0f,1f,0f)
+            Matrix.rotateM(this,0,torsoAngle,1f,0f,0f)
+        }
+        val pelvisRotation=if(walking)matrix().apply{
+            Matrix.rotateM(this,0,TreadmillMotion.pelvisTwist(time),0f,1f,0f)
+        }else if(prone)torsoRotation else matrix()
+        m[0]=around(pelvis,rootTarget,pelvisRotation)
         m[1]=around(pelvis,rootTarget,torsoRotation)
         for(side in 0..1){
             val sign=if(side==0)1f else -1f
@@ -391,10 +402,11 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                     wrist=elbow+(wanted-elbow).unit()*ll
                 }
                 "treadmill"->{
-                    val phase=time*2f*PI.toFloat()+side*PI.toFloat()
-                    val a=rad(22f)*sin(phase)
-                    elbow=shoulder+V(sign*.05f,-cos(a),sin(a)).unit()*ul
-                    wrist=elbow+V(0f,-.35f,.94f).unit()*ll
+                    // Arm counter-swing, with bent elbows following the upper arm.
+                    val a=rad(TreadmillMotion.armDegrees(time,side))
+                    val forearm=a+rad(TreadmillMotion.elbowDegrees(time,side))
+                    elbow=shoulder+local(V(sign*.07f,-cos(a),sin(a)).unit())*ul
+                    wrist=elbow+local(V(-sign*.045f,-cos(forearm),sin(forearm)).unit())*ll
                 }
                 else->{
                     elbow=shoulder+V(sign*.035f,-1f,.035f).unit()*ul
@@ -458,8 +470,8 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                     cycling->bikePedal(side) + V(0f,.045f,-.075f)
                     seated->V(sign*.20f,restAnkle.y,.40f)
                     walking->{
-                        val phase=time*2f*PI.toFloat()+side*PI.toFloat()
-                        V(restAnkle.x,restAnkle.y+.095f+max(0f,sin(phase))*.095f,restAnkle.z+.21f*cos(phase))
+                        val step=TreadmillMotion.foot(time,side)
+                        V(sign*.135f,TreadmillMotion.ankleY(step,soles[side]),restAnkle.z+step.z)
                     }
                     else->restAnkle
                 }
@@ -469,7 +481,7 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                 val knee=bendJoint(hip,reached,restThigh.len(),restShin.len(),V(0f,0f,1f))
                 m[thigh]=around(joints[thigh],hip,rotation(restThigh,knee-hip))
                 m[shin]=around(joints[shin],knee,rotation(restShin,reached-knee))
-                val footRot=matrix().apply { if(walking)Matrix.rotateM(this,0,12f*sin(time*2f*PI.toFloat()+side*PI.toFloat()),1f,0f,0f) else if(exercise=="leg_press")Matrix.rotateM(this,0,-80f,1f,0f,0f) }
+                val footRot=matrix().apply { if(walking)Matrix.rotateM(this,0,TreadmillMotion.foot(time,side).pitch,1f,0f,0f) else if(exercise=="leg_press")Matrix.rotateM(this,0,-80f,1f,0f,0f) }
                 m[foot]=around(restAnkle,reached,footRot)
             }
         }
@@ -740,6 +752,38 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
         if(exercise in MotionCatalog.floorIds)box(V(0f,.002f,0f),V(.82f,.008f,2.0f),dark)
     }
 
+    private fun treadmillEquipment(){
+        val base=floatArrayOf(.16f,.20f,.24f)
+        val rail=floatArrayOf(.35f,.40f,.44f)
+        val belt=floatArrayOf(.055f,.07f,.085f)
+        box(V(0f,.035f,.04f),V(.86f,.09f,1.72f),base)
+        box(V(0f,TreadmillMotion.deckY-.009f,.04f),V(.68f,.018f,1.49f),belt)
+        val spacing=TreadmillMotion.travel/TreadmillMotion.stance/6f
+        val offset=(time*TreadmillMotion.travel/TreadmillMotion.stance)%spacing
+        for(i in 0..12){
+            val z=-.70f+i*spacing-offset
+            if(z>-.69f && z<.76f)box(V(0f,TreadmillMotion.deckY+.0005f,z),V(.64f,.001f,.003f),floatArrayOf(.10f,.12f,.14f))
+        }
+        for(sign in listOf(-1f,1f)){
+            box(V(sign*.386f,.084f,.04f),V(.09f,.03f,1.66f),rail)
+            box(V(sign*.35f,.018f,-.66f),V(.12f,.038f,.15f),dark)
+            rod(V(sign*.39f,.11f,.77f),V(sign*.37f,1.16f,.63f),.037f,rail)
+            rod(V(sign*.37f,1.16f,.63f),V(sign*.37f,1.07f,.28f),.028f,dark)
+        }
+        box(V(0f,.12f,.76f),V(.74f,.10f,.24f),base)
+        val panel=matrix().apply {
+            Matrix.translateM(this,0,0f,1.23f,.60f)
+            Matrix.rotateM(this,0,-35f,1f,0f,0f)
+            Matrix.scaleM(this,0,.66f,.045f,.30f)
+        }
+        drawObject(cube,cubeCount,panel,dark)
+        val screen=matrix().apply {
+            Matrix.translateM(this,0,0f,1.253f,.585f)
+            Matrix.rotateM(this,0,-35f,1f,0f,0f)
+            Matrix.scaleM(this,0,.34f,.008f,.16f)
+        }
+        drawObject(cube,cubeCount,screen,floatArrayOf(.22f,.42f,.33f))
+    }
     private fun dumbbell(hand:V){
         rod(hand-V(.11f,0f,0f),hand+V(.11f,0f,0f),.018f,metal)
         for(sign in listOf(-1f,1f)){
@@ -883,6 +927,20 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             for(i in 0 until count){val row=r.readLine().split(" ");require(row.size==14);for(j in 0..13)vertices[i*14+j]=row[j].toFloat()}
             val indices=ShortArray(faceCount*3)
             for(i in 0 until faceCount){val row=r.readLine().split(" ");for(j in 0..2)indices[i*3+j]=row[j].toInt().also { require(it in 0 until count) }.toShort()}
+            // Sample the actual sole mesh, not an arbitrary ankle offset.
+            soles=List(2){ side->
+                val joint=8+3*side;val ankle=joints[joint]
+                val points=ArrayList<TreadmillMotion.Sole>()
+                for(i in 0 until count){
+                    val offset=i*14
+                    val y=vertices[offset+1]
+                    if(y>ankle.y+.035f)continue
+                    var weight=0f
+                    for(k in 0..3)if(vertices[offset+6+k].toInt()==joint)weight+=vertices[offset+10+k]
+                    if(weight>.7f)points.add(TreadmillMotion.Sole(y-ankle.y,vertices[offset+2]-ankle.z))
+                }
+                points.ifEmpty { listOf(TreadmillMotion.Sole(-ankle.y,-.065f),TreadmillMotion.Sole(-ankle.y,.145f)) }
+            }
             mesh=floats(vertices);faces=shorts(indices)
         }
     }
@@ -940,6 +998,9 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             attribute vec4 aJoints;
             attribute vec4 aWeights;
             uniform mat4 uBones[12];
+            uniform vec4 uReal[12];
+            uniform vec4 uDual[12];
+            uniform int uSkinStyle;
             uniform mat4 uVP;
             uniform mat4 uModel;
             uniform int uMode;
@@ -947,12 +1008,36 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             uniform vec3 uColor;
             varying vec3 vNormal;
             varying vec3 vColor;
+            varying mediump vec3 vWorld;
+            varying mediump float vMotionStyle;
+            vec3 qrotate(vec4 q,vec3 v){return v+2.0*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+            vec4 qmul(vec4 a,vec4 b){return vec4(a.w*b.xyz+b.w*a.xyz+cross(a.xyz,b.xyz),a.w*b.w-dot(a.xyz,b.xyz));}
             void main(){
+                vMotionStyle=0.0;
                 vec4 p=vec4(aPosition,1.0);
                 if(uMode==0){
-                    mat4 s=aWeights.x*uBones[int(aJoints.x)]+aWeights.y*uBones[int(aJoints.y)]+aWeights.z*uBones[int(aJoints.z)]+aWeights.w*uBones[int(aJoints.w)];
-                    p=s*p;
-                    vNormal=normalize((s*vec4(aNormal,0.0)).xyz);
+                    if(uSkinStyle==1){
+                        // Dual quaternion skinning retains local volume better than
+                        // blending rotation matrices; align antipodal quaternion signs.
+                        vec4 r0=uReal[int(aJoints.x)],r1=uReal[int(aJoints.y)],r2=uReal[int(aJoints.z)],r3=uReal[int(aJoints.w)];
+                        vec4 reference=r0;
+                        float largest=aWeights.x;
+                        if(aWeights.y>largest){reference=r1;largest=aWeights.y;}
+                        if(aWeights.z>largest){reference=r2;largest=aWeights.z;}
+                        if(aWeights.w>largest){reference=r3;}
+                        vec4 weights=aWeights*vec4(dot(reference,r0)<0.0?-1.0:1.0,dot(reference,r1)<0.0?-1.0:1.0,dot(reference,r2)<0.0?-1.0:1.0,dot(reference,r3)<0.0?-1.0:1.0);
+                        vec4 real=weights.x*r0+weights.y*r1+weights.z*r2+weights.w*r3;
+                        vec4 dual=weights.x*uDual[int(aJoints.x)]+weights.y*uDual[int(aJoints.y)]+weights.z*uDual[int(aJoints.z)]+weights.w*uDual[int(aJoints.w)];
+                        float len=max(length(real),0.00001);
+                        real/=len;dual/=len;dual-=real*dot(real,dual);
+                        vec3 translation=2.0*qmul(dual,vec4(-real.xyz,real.w)).xyz;
+                        p=vec4(qrotate(real,aPosition)+translation,1.0);
+                        vNormal=normalize(qrotate(real,aNormal));
+                    }else{
+                        mat4 s=aWeights.x*uBones[int(aJoints.x)]+aWeights.y*uBones[int(aJoints.y)]+aWeights.z*uBones[int(aJoints.z)]+aWeights.w*uBones[int(aJoints.w)];
+                        p=s*p;
+                        vNormal=normalize((s*vec4(aNormal,0.0)).xyz);
+                    }
                     vec3 base=vec3(0.66,0.70,0.73);
                     float x=abs(aPosition.x),y=aPosition.y,z=aPosition.z;
                     float arms=step(0.20,x)*step(1.04,y)*step(y,1.48);
@@ -978,9 +1063,25 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
                     float shorts=step(0.74,y)*step(y,0.99)*step(x,0.27);
                     float shoes=step(y,0.085);
                     vColor=mix(base,vec3(0.075,0.10,0.12),max(shorts,shoes));
+                    if(uExercise==18){
+                        // Feathered regional highlights on the anatomical model.
+                        float leg=smoothstep(0.075,0.12,x)*(1.0-smoothstep(0.25,0.30,x));
+                        float quad=leg*smoothstep(0.48,0.55,y)*(1.0-smoothstep(0.75,0.83,y))*smoothstep(0.01,0.075,z);
+                        float calf=leg*smoothstep(0.13,0.20,y)*(1.0-smoothstep(0.39,0.47,y))*(1.0-smoothstep(-0.015,0.05,z));
+                        float glute=leg*smoothstep(0.75,0.80,y)*(1.0-smoothstep(0.91,0.97,y))*(1.0-smoothstep(-0.045,0.01,z));
+                        float ham=leg*smoothstep(0.49,0.57,y)*(1.0-smoothstep(0.73,0.80,y))*(1.0-smoothstep(-0.025,0.04,z));
+                        float tib=leg*smoothstep(0.13,0.19,y)*(1.0-smoothstep(0.37,0.45,y))*smoothstep(0.025,0.075,z);
+                        vec3 skin=vec3(0.62,0.65,0.68);
+                        skin=mix(skin,vec3(0.91,0.65,0.29),max(ham,tib)*0.75);
+                        skin=mix(skin,vec3(0.34,0.81,0.57),max(quad,calf)*0.88);
+                        vColor=mix(skin,vec3(0.085,0.095,0.11),max(shorts,shoes));
+                        vColor=mix(vColor,vec3(0.30,0.69,0.49),glute*0.58);
+                        vMotionStyle=1.0;
+                    }
                 }else{
                     p=uModel*p;vNormal=normalize((uModel*vec4(aNormal,0.0)).xyz);vColor=uColor;
                 }
+                vWorld=p.xyz;
                 gl_Position=uVP*p;
             }
         """.trimIndent()
@@ -988,12 +1089,23 @@ private class HumanRenderer(private val context:Context,private val exercise:Str
             precision mediump float;
             varying vec3 vNormal;
             varying vec3 vColor;
+            varying mediump vec3 vWorld;
+            varying mediump float vMotionStyle;
+            uniform vec3 uEye;
             void main(){
                 vec3 n=normalize(vNormal);
                 float key=max(0.0,dot(n,normalize(vec3(0.6,0.9,0.7))));
                 float fill=max(0.0,dot(n,normalize(vec3(-0.8,0.25,-0.3))));
                 float light=0.44+0.62*key+0.23*fill;
-                gl_FragColor=vec4(vColor*light,1.0);
+                vec3 result=vColor*light;
+                if(vMotionStyle>0.5){
+                    vec3 viewDir=normalize(uEye-vWorld);
+                    vec3 keyDir=normalize(vec3(0.6,0.9,0.7));
+                    float spec=pow(max(0.0,dot(n,normalize(keyDir+viewDir))),24.0);
+                    float rim=pow(1.0-max(0.0,dot(n,viewDir)),3.0);
+                    result=vColor*(0.32+0.70*key+0.30*fill)+vec3(0.18)*spec+vec3(0.09,0.12,0.16)*rim;
+                }
+                gl_FragColor=vec4(result,1.0);
             }
         """.trimIndent()
     }
