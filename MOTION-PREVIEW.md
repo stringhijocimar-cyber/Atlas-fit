@@ -48,3 +48,10 @@ Feedback de Jocimar: retirar o visualizador 3D de todos os exercícios e prioriz
 - Referências gerais para o conteúdo técnico: ACSM, [Resistance Training Guidelines Update 2026](https://acsm.org/resistance-training-guidelines-update-2026/); ACE, [Exercise Library](https://www.acefitness.org/resources/everyone/exercise-library/). Textos originais em português; não se trata de prescrição individual.
 - Nesta versão são 50 novas duplas de imagens (26 para casa e 24 para academia/variantes) e as 3 duplas HD aprovadas, totalizando 106 poses. A resolução individual varia de aproximadamente 309 a 887 pixels conforme a origem, sem alegar que todos os arquivos são 887 × 887. Cada par foi checado visualmente para identidade do exercício; ajustes nas articulações, proporções e aparelhos permanecem sujeitos a homologação técnica.
 - Renderizadores 3D não fazem mais parte da interface nem do pacote: classes de visualização e seus modelos/texturas e a sequência experimental de quatro fases foram retirados. O histórico Git mantém as versões de teste anteriores.
+
+### 5.0.4 — Guia visual de execução
+
+- Novo guia separado das poses limpas, acessível pela ficha, animação e detalhes técnicos.
+- Todos os 53 exercícios recebem dois pontos de atenção por fase, com texto específico para ambas as poses (212 referências ilustrativas). Setas indicativas em movimentos selecionados, somente no início; prancha e ciclos sem sentido linear permanecem sem seta.
+- Anotações em coordenadas relativas à ilustração, independentes do tamanho da tela e sem modificar as imagens. Marcação orientativa, não captura de movimento nem medição de ângulos articulares. As poses geradas e as marcações ainda requerem homologação visual e técnica em dispositivo real.
+- Mantém duas fases, ficha técnica, anatomia, controles de reprodução e identidade da prévia isolada. Nenhum retorno ao 3D.

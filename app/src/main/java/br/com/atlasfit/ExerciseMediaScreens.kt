@@ -35,7 +35,10 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
             }else ui.line(panel,"Poses em revisão. Consulte a ficha técnica e o vídeo.",12,mutedColor)
             muscleLegend(panel,guide)
         }
-        if(has)ui.button(panel,"▶  Movimento em 2 fases",primary=true){movement(exercise,guide)}
+        if(has) {
+            ui.button(panel,"▶  Movimento em 2 fases",primary=true){movement(exercise,guide)}
+            ui.button(panel,"Guia visual de execução"){visualTechnique(exercise,guide)}
+        }
         val controls=ui.row(panel)
         ui.button(controls,"Ficha técnica e músculos",weighted=true){technical(exercise,guide)}
         ExerciseGuides.apparatus(guide)?.let { app ->
@@ -89,6 +92,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
             ui.line(body,"A prancha é uma sustentação, não um movimento repetitivo. As poses mostram preparação e postura.",12,mutedColor)
         }
         muscleLegend(body,guide)
+        ui.button(body,"Guia visual de execução"){play(false);visualTechnique(exercise,guide)}
         ui.button(body,"Ficha técnica e músculos"){play(false);technical(exercise,guide)}
         videoButton(body,exercise)
         val dlg=dialog(exercise.name,body)
@@ -96,6 +100,42 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         dlg.show()
         // Start after the view is attached. The play button and manual phases remain usable.
         art.post { if(art.isAttachedToWindow && playing)play(true) }
+    }
+
+    private fun visualTechnique(exercise:Exercise,guide:ExerciseGuide){
+        val visual=ExerciseCueCatalog[guide.id] ?: return
+        val body=dialogBody()
+        val art=ExerciseArt.phase(ui,guide).apply { visualGuide=visual }
+        body.addView(art,LinearLayout.LayoutParams(-1,ui.dp(320)))
+        val caption=ui.line(body,"Fase 1 de 2 · ${ExerciseVisuals.label(guide.id,0)}",13,accentColor,bold=true)
+        val controls=ui.row(body)
+        val phaseButtons=mutableListOf<Button>()
+        val details=mutableListOf<android.widget.TextView>()
+        val directionHint=ui.line(body,"",12,mutedColor)
+        fun showFrame(i:Int){
+            art.frame=i
+            caption.text="Fase ${i+1} de 2 · ${ExerciseVisuals.label(guide.id,i)}"
+            phaseButtons.forEachIndexed{index,button->
+                button.isSelected=index==i
+                button.text=(if(index==i)"✓  " else "")+ExerciseVisuals.label(guide.id,index)
+            }
+            details.forEachIndexed{index,detail->detail.text=if(i==0)visual.cues[index].start else visual.cues[index].end}
+            directionHint.text=if(i==0 && visual.direction!=null)
+                "A seta indica o sentido ilustrativo do movimento." else
+                "Os números indicam os pontos de atenção desta postura."
+        }
+        for(i in 0..1)phaseButtons.add(ui.button(controls,ExerciseVisuals.label(guide.id,i),weighted=true){showFrame(i)})
+        visual.cues.forEachIndexed{index,cue->
+            val panel=ui.card(body)
+            ui.line(panel,"${index+1} · ${cue.title}",15,if(index==0)successColor else accentColor,bold=true)
+            details.add(ui.line(panel,cue.start,14))
+        }
+        ui.section(body,"O que evitar")
+        ui.line(body,ExerciseKnowledgeBase[guide.id].avoid,14)
+        ui.line(body,"Marcações ilustrativas de postura e direção; não medem ângulos nem substituem avaliação profissional. Respeite uma amplitude confortável.",12,mutedColor)
+        videoButton(body,exercise)
+        showFrame(0)
+        dialog("Guia visual · ${exercise.name}",body).show()
     }
 
     private fun technical(exercise:Exercise,guide:ExerciseGuide){
@@ -122,6 +162,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         ui.line(body,knowledge.purpose,14)
         ui.section(body,"Benefícios para o treino")
         ui.line(body,knowledge.benefit,14)
+        if(ExerciseVisuals.has(ui,guide))ui.button(body,"Guia visual de execução"){visualTechnique(exercise,guide)}
         ui.section(body,"Preparação")
         ui.line(body,guide.setup,14)
         ui.section(body,"Execução")
