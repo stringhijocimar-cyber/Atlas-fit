@@ -1,5 +1,5 @@
 # STRONGHI Motion 5.0.6 — homologação Android
-Candidato de teste. Faça backup antes de instalar, especialmente se já usa a prévia. Abra Evolução / Controle, exporte backup privado JSON e confirme que o arquivo está salvo fora do aplicativo. Não desinstale versão existente sem confirmar a recuperação dos dados. A prévia usa br.com.atlasfit.motionpreview, distinta da versão oficial 4.x; atualizar a prévia exige assinatura compatível. Se incompatível, não force instalação; migre somente com backup confirmado.
+Candidato de teste. Faça backup antes de instalar, especialmente se já usa a prévia. Abra Diário > Segurança e dados, exporte backup privado JSON e confirme que o arquivo está salvo fora do aplicativo. Não desinstale versão existente sem confirmar a recuperação dos dados. A 5.0.6 usa br.com.atlasfit.motionpreview506, distinta das prévias anteriores e da versão oficial 4.x, pois a assinatura de debug do CI mudou. Instale lado a lado e, no Diário, mescle o backup JSON. Fotos NÃO integram o JSON e permanecem no app anterior; conserve-o instalado.
 
 | ID | Cenário | Resultado esperado |
 | --- | --- | --- |
