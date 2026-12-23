@@ -20,9 +20,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
     private var librarySearch = ""
     private var filter = "Todos"
 
-    fun library() = library(null)
-
-    fun library(initialFilter:String?) {
+    fun library(initialFilter:String?=null) {
         if(initialFilter!=null){filter=initialFilter;librarySearch=""}
         val page = ui.screen("library", "Biblioteca visual")
         ui.line(page, "Busque por exercício, músculo ou equipamento.", 14, mutedColor)
@@ -44,7 +42,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
             val matches = ExerciseGuides.exercises.filter { exercise ->
                 val guide = ExerciseGuides[exercise]
                 val choice=CoachEngine.catalog.firstOrNull{it.exercise.name==exercise.name}
-                val calisthenics=choice!=null&&choice.gear.all{it in listOf("Apoio firme","Cadeira firme","Degrau firme","Barra fixa","Barra baixa fixa","Barras paralelas")}&&choice.group !in listOf("Cardio","Mobilidade","Equilíbrio")
+                val calisthenics=choice!=null&&choice.gear.all{it in listOf("Apoio firme","Cadeira firme","Degrau firme","Barra fixa","Barra baixa fixa","Barras paralelas")}&&guide.id !in setOf("home_walk","extra_jog","extra_outdoor_bike")
                 (filter == "Todos" || filter == guide.equipment || filter=="Calistenia"&&calisthenics || filter=="Sem equipamento"&&choice?.gear?.isEmpty()==true) &&
                     "${exercise.name} ${guide.target} ${guide.primary} ${guide.secondary} ${guide.equipment} ${choice?.group.orEmpty()}".searchKey().contains(query)
             }
@@ -71,7 +69,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         render()
     }
 
-    fun guide(exercise: Exercise,returnTo:()->Unit = ::library) {
+    fun guide(exercise: Exercise,returnTo:()->Unit = {library()}) {
         val page = ui.screen("guide", exercise.name, returnTo)
         media.overview(page, exercise)
         instructions(page, exercise)

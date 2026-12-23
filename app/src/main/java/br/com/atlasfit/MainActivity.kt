@@ -221,7 +221,7 @@ class MainActivity : Activity() {
         val libraryCard=card(page,highlighted=true)
         line(libraryCard,"Biblioteca de exercícios",21,bold=true)
         line(libraryCard,"${ExerciseGuides.exercises.size} exercícios · academia, calistenia e mobilidade",13,mutedColor)
-        button(libraryCard,"Abrir biblioteca",primary=true,action=training::library)
+        button(libraryCard,"Abrir biblioteca",primary=true,action={training.library()})
         insights.overview(page)
         section(page,"Seu ecossistema STRONGHI")
         val items=listOf(
@@ -232,7 +232,7 @@ class MainActivity : Activity() {
             Triple("report","Training · histórico",::report),
             Triple("pdf","Analytics · relatório completo",analytics::show),
             Triple("control","Fuel · nutrição e recuperação",{ fuel.show() }),
-            Triple("home","Biblioteca · exercícios",training::library)
+            Triple("home","Biblioteca · exercícios",{training.library()})
         )
         for (pair in items.chunked(2)) {
             val group=row(page)
@@ -274,7 +274,7 @@ class MainActivity : Activity() {
             button(hero, "Abrir ficha  ›", primary = true) { workout(heroPlan, full, date) }
         }
         val shortcut = row(page)
-        button(shortcut, "Biblioteca visual", weighted = true, action = training::library)
+        button(shortcut, "Biblioteca visual", weighted = true, action = {training.library()})
         button(shortcut, "Agenda semanal", weighted = true, action = ::calendar)
         button(page, "Histórico e cargas", action = ::report)
         section(page,"Fichas personalizadas")
