@@ -1,4 +1,4 @@
-"""Personal-preview STRONGHI gateway. Run behind a TLS reverse proxy; no client API keys."""
+"""STRONGHI personal-preview gateway. Deploy behind managed HTTPS; no client API keys."""
 from __future__ import annotations
 import hmac
 import json
@@ -12,11 +12,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY = 65536
 MAX_SLOTS = 100
+MAX_PROVIDER_BODY = 262144
+MAX_OUTPUT_TOKENS = 1800
+MAX_PER_MINUTE = 5
+DEFAULT_DAILY_LIMIT = 20
 ID = re.compile(r"[a-z][a-z0-9_]{0,39}\Z")
 KEY = re.compile(r"d[0-5]i(?:[0-9]|1[0-8])\Z")
 GROUPS = {"Peito", "Pernas", "Costas", "Posteriores", "Core", "Ombros", "Braços", "Cardio", "Equilíbrio", "Mobilidade"}
 LOCK = threading.Lock()
 WINDOW: list[float] = []
+IN_FLIGHT = threading.BoundedSemaphore(2)
+
+def daily_limit() -> int:
+    value=int(os.environ.get("STRONGHI_DAILY_LIMIT", str(DEFAULT_DAILY_LIMIT)))
+    if not 1 <= value <= 100: raise ValueError("invalid daily limit")
+    return value
 
 def validate(payload: dict) -> dict:
     if type(payload) is not dict or set(payload) != {"version","goal","level","priority","recovery","slots"}:
@@ -71,6 +81,10 @@ def verify(payload: dict, result: dict) -> dict:
         used.add(chosen)
     return result
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
 def refine(payload: dict) -> dict:
     model=os.environ["OPENAI_MODEL"]
     body={
@@ -82,12 +96,14 @@ def refine(payload: dict) -> dict:
                         "Do not repeat an exercise within the same day. Keeping original choices is valid."),
         "input":json.dumps(payload,ensure_ascii=False,separators=(",",":")),
         "text":{"format":{"type":"json_schema","name":"stronghi_choices","strict":True,"schema":output_schema(payload)}},
-        "max_output_tokens":1800,
+        "max_output_tokens":MAX_OUTPUT_TOKENS,
     }
     req=urllib.request.Request("https://api.openai.com/v1/responses",data=json.dumps(body).encode("utf-8"),
         headers={"Authorization":"Bearer "+os.environ["OPENAI_API_KEY"],"Content-Type":"application/json"},method="POST")
-    with urllib.request.urlopen(req,timeout=45) as res:
-        obj=json.loads(res.read(MAX_BODY+1))
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=45) as res:
+        raw=res.read(MAX_PROVIDER_BODY+1)
+        if len(raw)>MAX_PROVIDER_BODY: raise ValueError("response too large")
+        obj=json.loads(raw)
     if obj.get("status")!="completed":
         raise ValueError("incomplete response")
     content=[part["text"] for item in obj.get("output",[]) if item.get("type")=="message"
@@ -98,15 +114,18 @@ def refine(payload: dict) -> dict:
 def rate_allow() -> bool:
     with LOCK:
         now=time.monotonic()
-        WINDOW[:]=[t for t in WINDOW if now-t<60]
-        if len(WINDOW)>=5: return False
+        WINDOW[:]=[t for t in WINDOW if now-t<86400]
+        if len(WINDOW)>=daily_limit() or sum(now-t<60 for t in WINDOW)>=MAX_PER_MINUTE: return False
         WINDOW.append(now)
         return True
 
 def authenticated(header: str, secret: str) -> bool:
-    return bool(secret) and hmac.compare_digest(header.encode("utf-8"),("Bearer "+secret).encode("utf-8"))
+    return bool(secret) and len(header)<=520 and hmac.compare_digest(header.encode("utf-8"),("Bearer "+secret).encode("utf-8"))
 
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(10)
+        super().setup()
     # Avoid recording sensitive request content; logs omit tokens and bodies.
     def log_message(self, format, *args): pass
     def reply(self, code: int, payload: dict):
@@ -114,36 +133,56 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type","application/json; charset=utf-8")
         self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Length",str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+    def do_GET(self):
+        if self.path == "/healthz":
+            # Process liveness only: does not call the paid model or expose its credentials.
+            return self.reply(200,{"status":"ok","service":"stronghi-coach","protocol":1})
+        return self.reply(404,{"error":"not_found"})
+
     def do_POST(self):
         if self.path!="/v1/coach/refine":
             return self.reply(404,{"error":"not_found"})
         secret=os.environ.get("STRONGHI_COACH_TOKEN","")
         if not authenticated(self.headers.get("Authorization",""),secret):
             return self.reply(401,{"error":"unauthorized"})
-        if not rate_allow():
-            return self.reply(429,{"error":"rate_limit"})
         if self.headers.get("Content-Type","").split(";")[0].strip()!="application/json":
             return self.reply(415,{"error":"content_type"})
         try:
+            if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length") or [])!=1: raise ValueError()
             size=int(self.headers.get("Content-Length","0"))
             if size<1 or size>MAX_BODY: raise ValueError()
             self.connection.settimeout(10)
-            payload=validate(json.loads(self.rfile.read(size)))
+            data=self.rfile.read(size)
+            if len(data)!=size: raise ValueError()
+            payload=validate(json.loads(data))
         except (ValueError,TypeError,UnicodeError,OSError):
             return self.reply(400,{"error":"invalid_request"})
+        if not IN_FLIGHT.acquire(blocking=False):
+            return self.reply(429,{"error":"busy"})
         try:
-            result=refine(payload)
-        except Exception:
-            # No provider response bodies, credentials or user data in the response.
-            return self.reply(502,{"error":"provider_unavailable"})
-        return self.reply(200,result)
+            if not rate_allow():
+                return self.reply(429,{"error":"rate_limit"})
+            try:
+                result=refine(payload)
+            except Exception:
+                # No provider response bodies, credentials or user data in the response.
+                return self.reply(502,{"error":"provider_unavailable"})
+            return self.reply(200,result)
+        finally:
+            IN_FLIGHT.release()
 
 if __name__=="__main__":
     for var in ("OPENAI_MODEL","OPENAI_API_KEY","STRONGHI_COACH_TOKEN"):
         if not os.environ.get(var): raise SystemExit(f"Configure {var}")
-    if len(os.environ["STRONGHI_COACH_TOKEN"])<32:
-        raise SystemExit("Gateway token must be at least 32 characters")
-    ThreadingHTTPServer(("127.0.0.1",int(os.environ.get("PORT","8080"))),Handler).serve_forever()
+    secret=os.environ["STRONGHI_COACH_TOKEN"]
+    if not 32 <= len(secret) <= 512 or not secret.isascii() or any(c.isspace() for c in secret):
+        raise SystemExit("Gateway token must be 32–512 non-whitespace ASCII characters")
+    daily_limit()
+    # Hosted service explicitly binds 0.0.0.0 behind platform TLS. Local default remains loopback.
+    host=os.environ.get("STRONGHI_BIND_HOST","127.0.0.1")
+    if host not in {"127.0.0.1","0.0.0.0"}: raise SystemExit("Invalid bind host")
+    ThreadingHTTPServer((host,int(os.environ.get("PORT","8080"))),Handler).serve_forever()

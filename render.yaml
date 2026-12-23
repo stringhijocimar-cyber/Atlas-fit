@@ -1,0 +1,24 @@
+# Personal homologation only. Render terminates HTTPS.
+# Secrets are never committed. Approve provisioning in your Render account.
+services:
+  - type: web
+    name: stronghi-coach-preview
+    runtime: python
+    plan: free
+    branch: stronghi-5.0-motion-preview
+    rootDir: coach-gateway
+    buildCommand: python -m unittest -v test_coach_server.py
+    startCommand: python coach_server.py
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: STRONGHI_BIND_HOST
+        value: "0.0.0.0"
+      - key: STRONGHI_DAILY_LIMIT
+        value: "20"
+      - key: OPENAI_MODEL
+        value: gpt-5.4-mini
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: STRONGHI_COACH_TOKEN
+        generateValue: true
