@@ -21,10 +21,11 @@ class ExerciseKnowledgeTest {
     @Test fun muscleRegionIllustrationsAndExercisePosesArePackaged(){
         val assets=listOf(File("src/main/assets"),File("app/src/main/assets")).first{it.isDirectory}
         for(region in ExerciseKnowledgeBase.regionNames.keys)assertTrue(region,File(assets,"muscle_regions/$region.webp").isFile)
-        for(guide in ExerciseGuides.exercises.map{ExerciseGuides[it]}.distinctBy{it.id}.filterNot{it.id.startsWith("extra_")}){
+        for(guide in ExerciseGuides.exercises.map{ExerciseGuides[it]}.distinctBy{it.id}){
             val hd=ExerciseVisuals.hdPaths(guide.id).all{File(assets,it).isFile}
             val pair=File(assets,ExerciseVisuals.pairedPath(guide.id)).isFile
             assertTrue("Missing realistic poses: ${guide.id}",hd || pair)
         }
     }
 }
+

@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 
 internal data class CoachDay(val offset:Int,val location:String)
 internal data class CoachProfile(val age:Int,val goal:Int,val level:Int,val priority:Int,val minutes:Int,val lowImpact:Boolean,val avoidFloor:Boolean,
-    val days:List<CoachDay>,val equipment:Map<String,Set<String>>,val name:String="",val bio:CoachBio=CoachBio())
+    val days:List<CoachDay>,val equipment:Map<String,Set<String>>,val name:String="",val bio:CoachBio=CoachBio(),val adaptation:CoachAdaptation=CoachAdaptation())
 internal data class CoachBio(val latestDate:String="",val source:String="",val weight:Double?=null,val fat:Double?=null,val lean:Double?=null,
     val leanDerived:Boolean=false,val muscle:Double?=null,val waist:Double?=null,val visceral:Double?=null,val water:Double?=null,
     val deltaWeight:Double?=null,val deltaFat:Double?=null,val deltaLean:Double?=null,val comparedDate:String="",val deltaMuscle:Double?=null) {
@@ -76,25 +76,26 @@ internal object CoachEngine {
             val id=ExerciseGuides[c.exercise].id
             val outdoorOnly=id in setOf("home_walk","extra_outdoor_bike","extra_jog")
             equipment.containsAll(c.gear) && (!outdoorOnly || location=="Ar livre") &&
-                (!profile.avoidFloor||!c.floor) && (!(profile.lowImpact||profile.age>=65||profile.level==0)||!c.impact) &&
-                c.difficulty<=profile.level.coerceIn(0,2) &&
+                (!profile.avoidFloor||!c.floor) && (!(profile.lowImpact||profile.age>=65||profile.level==0||profile.adaptation.lowRecovery)||!c.impact) &&
+                c.difficulty<=(if(profile.adaptation.lowRecovery)0 else profile.level.coerceIn(0,2)) &&
                 !(location=="Calistenia em casa"&&c.gear.any{it !in supports+listOf("Barra fixa","Barra baixa fixa")})
         }
     }
     private val essentials=listOf("Peito","Pernas","Costas","Posteriores","Core","Ombros","Braços")
-    private fun conservative(p:CoachProfile)=p.level==0||p.age>=65
+    private fun conservative(p:CoachProfile)=p.level==0||p.age>=65||p.adaptation.lowRecovery
+    fun sessionLimit(p:CoachProfile)=if(p.adaptation.lowRecovery)minOf(p.minutes,24) else p.minutes
     fun item(c:CoachChoice,p:CoachProfile,minutes:Int=p.minutes):PersonalItem {
-        val sets=if(conservative(p)||minutes<=30||p.goal==3)2 else 3
-        val reps=when{p.goal==2&&p.level>0&&p.age<65->"6–10";p.goal==3->"10–15";else->"8–12"}
+        val sets=if(p.adaptation.lowRecovery)1 else if(conservative(p)||minutes<=30||p.goal==3)2 else 3
+        val reps=when{p.goal==2&&p.level>0&&p.age<65&&!p.adaptation.lowRecovery->"6–10";p.goal==3->"10–15";else->"8–12"}
         val id=ExerciseGuides[c.exercise].id
         val timed=id in setOf("home_plank","extra_wall_sit","extra_side_plank")||c.group=="Equilíbrio"
-        val cost=when{c.exercise.cardio->minutes.coerceAtLeast(1);c.group in listOf("Equilíbrio","Mobilidade")->3;c.exercise.timed->4;sets==2->5;else->8}
+        val cost=when{c.exercise.cardio->minutes.coerceAtLeast(1);c.group in listOf("Equilíbrio","Mobilidade")->3;c.exercise.timed->4;sets==1->4;sets==2->5;else->8}
         val text=when{
             c.exercise.cardio->"$cost min · ritmo conversável, ajuste à tolerância"
             c.group in listOf("Equilíbrio","Mobilidade")->"3 min · prática suave, com apoio quando necessário"
             c.exercise.timed->"$cost min no total · sustentações breves de 10–20 s com pausas"
             timed->"$sets séries de 10–20 s · respire · 60–90 s de descanso"
-            else->"$sets séries de $reps repetições · ${if(p.goal==2)"90–120" else "60–90"} s de descanso · sem falha"
+            else->"$sets séries de $reps repetições · ${if(p.goal==2)"90–120" else "60–90"} s de descanso · sem falha"+if(p.adaptation.lowRecovery)" · sessão leve" else ""
         }
         val reason=c.group+" · "+if(c.gear.isEmpty())"peso corporal" else c.gear.joinToString(" + ")
         return PersonalItem(c.exercise.name,text,reason,cost)
@@ -112,7 +113,8 @@ internal object CoachEngine {
             val pool=available(p,day.location)
             val selected=mutableListOf<PersonalItem>()
             val selectedGroups=mutableSetOf<String>()
-            var remaining=p.minutes-4
+            var remaining=sessionLimit(p)-4
+            val availableTime=remaining
             val cost=if(conservative(p)||p.minutes<=30||p.goal==3)5 else 8
             val cardioDay=(p.goal==3&&sorted.size>=3&&index%2==1)||(p.goal!=3&&sorted.size>=5&&index==2)
             val consecutive=day.offset==previousOffset+1
@@ -120,6 +122,7 @@ internal object CoachEngine {
                 val choices=pool.filter{it.group==group&&selected.none{s->s.name==it.exercise.name}}
                 return choices.minWithOrNull(compareBy<CoachChoice>{used[it.exercise.name]?:0}
                     .thenBy{if(p.goal in 1..2&&p.level>0&&group in essentials&&it.gear.isEmpty())1 else 0}
+                    .thenBy{if(p.adaptation.considerHistory)-(p.adaptation.familiar[it.exercise.name]?:0).coerceAtMost(4) else 0}
                     .thenBy{it.difficulty}.thenBy{if(ExpandedCatalog.byName(it.exercise.name)==null)0 else 1})
             }
             fun add(c:CoachChoice,m:Int=p.minutes):Boolean {
@@ -136,7 +139,7 @@ internal object CoachEngine {
                 val balanceReserve=if(p.age>=65&&choose("Equilíbrio")!=null&&remaining>=8)3 else 0
                 val cardioReserve=if(((p.goal==3&&remaining>=10)||(p.goal==0&&remaining>=18))&&choose("Cardio")!=null)5 else 0
                 for(group in groups){
-                    if(remaining<cost+balanceReserve+cardioReserve)break
+                    if(remaining<cost+balanceReserve+cardioReserve || (p.adaptation.lowRecovery&&selected.size>=3))break
                     // Do not place the same strength group on adjacent scheduled days unless only a partial plan is possible.
                     if(consecutive&&group in previousStrength)continue
                     choose(group)?.let{add(it)}
@@ -153,7 +156,7 @@ internal object CoachEngine {
             val strength=selectedGroups.filter{it in essentials}.toSet()
             previousStrength=strength;previousOffset=day.offset
             val label=when{strength.isEmpty()&&"Cardio" in selectedGroups->"Cardio e controle";strength.all{it in listOf("Pernas","Posteriores","Core")}&&strength.isNotEmpty()->"Pernas e estabilidade";strength.all{it in listOf("Peito","Costas","Ombros","Braços","Core")}&&strength.isNotEmpty()->"Tronco e estabilidade";else->"Corpo inteiro"}
-            result.add(PersonalDay(day.offset,"${p.name.take(30).ifBlank{day.location}} · $label",selected,day.location,p.minutes-remaining))
+            result.add(PersonalDay(day.offset,"${p.name.take(30).ifBlank{day.location}} · $label",selected,day.location,4+availableTime-remaining))
         }
         val essentialCoverage=listOf("Peito","Pernas","Costas","Posteriores","Core")
         val uncovered=essentialCoverage.filter{(counts[it]?:0)==0}
@@ -163,8 +166,11 @@ internal object CoachEngine {
         if(p.days.any{d->available(p,d.location).filter{it.group=="Costas"}.all{it.gear.isEmpty()}})notes.add("Sem resistência de puxada em pelo menos um local: exercícios escapulares não substituem uma remada com carga.")
         if(p.bio.deltaLean?.let{it<0}==true||p.bio.deltaMuscle?.let{it<0}==true)notes.add("A última comparação mostra redução estimada de massa livre de gordura ou músculo. Confirme em condições semelhantes; mantenha força, recuperação e discuta a evolução com um profissional. Não aumentamos a carga automaticamente.")
         if(p.age>=65)notes.add("Proposta inicial conservadora: força, equilíbrio com apoio e cardio tolerável; ajuste à capacidade, não apenas à idade.")
+        if(p.adaptation.considerHistory&&p.adaptation.activeDays>0)notes.add("Histórico de 28 dias: ${p.adaptation.activeDays} dias registrados. Entre opções compatíveis, o Coach favorece movimentos já praticados para manter continuidade. Ausência de registro não significa falta de treino.")
+        if(p.adaptation.lowRecovery)notes.add("Recuperação baixa informada: menos séries, menor complexidade e sem saltos. Se houver dor, mal-estar ou restrição não avaliada, não execute o plano; descanse e procure orientação.")
         if(p.level==0)notes.add("Iniciante ou retorno: técnica, esforço moderado e progressão gradual; não testar cargas máximas.")
         if(sorted.zipWithNext().any{(a,b)->b.offset==a.offset+1})notes.add("Dias consecutivos: o motor tenta alternar grupos. Se houver fadiga ou dor, reprograme o treino.")
         return CoachResult(result,notes.distinct(),uncovered)
     }
 }
+

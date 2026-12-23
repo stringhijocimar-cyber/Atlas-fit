@@ -65,7 +65,7 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
             "Duas poses realistas · ilustração educativa" else "Duas poses ilustrativas originais",12,mutedColor)
         val phases=ui.row(body)
         lateinit var toggle:Button
-        var playing=guide.id!="home_plank"
+        var playing=guide.id !in setOf("home_plank","extra_wall_sit","extra_side_plank","extra_tandem","extra_single_balance")
         var hold=FRAME_HOLD_MS
         fun showFrame(phase:Int){
             art.frame=phase
@@ -88,8 +88,8 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
         val speeds=ui.row(body)
         ui.button(speeds,"Ritmo normal",weighted=true){hold=FRAME_HOLD_MS;play(playing)}
         ui.button(speeds,"Câmera lenta",weighted=true){hold=1800L;play(playing)}
-        if(guide.id=="home_plank"){
-            ui.line(body,"A prancha é uma sustentação, não um movimento repetitivo. As poses mostram preparação e postura.",12,mutedColor)
+        if(guide.id in setOf("home_plank","extra_wall_sit","extra_side_plank","extra_tandem","extra_single_balance")){
+            ui.line(body,"Este exercício é uma sustentação. As poses mostram preparação e postura final. Não execute como repetição veloz.",12,mutedColor)
         }
         muscleLegend(body,guide)
         ui.button(body,"Guia visual de execução"){play(false);visualTechnique(exercise,guide)}
@@ -203,3 +203,4 @@ internal class ExerciseMediaScreens(private val ui: MainActivity) {
                 }
             }
 }
+

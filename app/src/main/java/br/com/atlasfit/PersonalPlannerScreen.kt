@@ -53,6 +53,7 @@ internal object PersonalPlanner {
 }
 internal class PersonalPlannerScreen(private val ui:MainActivity) {
     private var draftProfile:JSONObject?=null
+    private var coachEndpoint=""
     private val goals=StronghiEducation.goals.map{it.title}
     private val priorities=listOf("Equilibrado","Peitoral","Costas","Pernas","Ombros")
     private val durations=listOf(15,20,30,45,60)
@@ -91,7 +92,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
     private fun signed(value:Double)=(if(value>0)"+" else "")+fmt(value)
     fun show(){
         val page=ui.screen("planner","STRONGHI Coach")
-        ui.line(page,"Avaliação, rotina e proposta de treino. Processamento local por regras: seus dados ficam no aparelho.",14,mutedColor)
+        ui.line(page,"Avaliação, rotina e proposta de treino. Coach adaptativo funciona offline; IA conectada é opcional e exige sua autorização.",14,mutedColor)
         val old=draftProfile?:ui.store.objectPref("personalProfile")
         val bio=CoachBio.from(ui.store.assessments(),LocalDate.now())
         val basics=ui.card(page,highlighted=true)
@@ -161,6 +162,9 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         }
         val safety=ui.card(page)
         ui.section(safety,"Preferências e aptidão")
+        val recovery=select(safety,"Como está sua recuperação hoje?",listOf("Boa","Normal","Baixa · quero treino leve"),1)
+        val adaptiveHistory=check(safety,"Considerar exercícios registrados nos últimos 28 dias",old.optBoolean("adaptiveHistory",true))
+        ui.line(safety,"O Coach usa o histórico para favorecer movimentos familiares, sem aumentar cargas automaticamente. Recuperação baixa reduz o estímulo e a complexidade.",12,mutedColor)
         val low=check(safety,"Preferir exercícios sem saltos / baixo impacto",old.optBoolean("lowImpact",true))
         val noFloor=check(safety,"Evitar exercícios no chão",old.optBoolean("avoidFloor",false))
         ui.line(safety,"Se há lesão, dor importante, sintomas agudos, gestação/pós-parto ou restrição clínica sem orientação, este planejador geral não deve prescrever sua rotina. Procure avaliação individual.",13,mutedColor)
@@ -181,10 +185,11 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             val mapping=days.associateWith{locations[dayLocations[it].selectedItemPosition]}
             val scheduled=mapping.map{(i,location)->CoachDay((i-(start.dayOfWeek.value-1)+7)%7,location)}
             val g=gear.mapValues{it.value.toSet()}
-            val p=CoachProfile(years,goal.selectedItemPosition,level.selectedItemPosition,priority.selectedItemPosition,durations[mins.selectedItemPosition],low.isChecked,noFloor.isChecked,scheduled,g,planName.text.toString().trim(),if(useBio.isChecked)bio else CoachBio())
+            val adaptation=CoachAdaptation.from(ui.store.sessions(),LocalDate.now(),recovery.selectedItemPosition,adaptiveHistory.isChecked)
+            val p=CoachProfile(years,goal.selectedItemPosition,level.selectedItemPosition,priority.selectedItemPosition,durations[mins.selectedItemPosition],low.isChecked,noFloor.isChecked,scheduled,g,planName.text.toString().trim(),if(useBio.isChecked)bio else CoachBio(),adaptation)
             val profile=JSONObject().put("age",years).put("goal",p.goal).put("level",p.level).put("priority",p.priority).put("minutes",p.minutes)
                 .put("days",days.size).put("weeks",if(weeks.selectedItemPosition==0)1 else 4).put("planName",p.name.take(40)).put("lowImpact",p.lowImpact)
-                .put("avoidFloor",p.avoidFloor).put("useBio",useBio.isChecked).put("dayLocations",JSONObject(mapping.mapKeys{it.key.toString()}))
+                .put("avoidFloor",p.avoidFloor).put("useBio",useBio.isChecked).put("adaptiveHistory",adaptiveHistory.isChecked).put("dayLocations",JSONObject(mapping.mapKeys{it.key.toString()}))
                 .put("gearByLocation",JSONObject(g.mapValues{JSONArray(it.value.toList())}))
             if(h!=null)profile.put("height",h);if(w!=null)profile.put("weight",w)
             if(p.bio.latestDate.isNotBlank())profile.put("bioDate",p.bio.latestDate)
@@ -193,12 +198,14 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         }
     }
 
-    private fun preview(start:LocalDate,p:CoachProfile,profile:JSONObject,result:CoachResult){
+    private fun preview(start:LocalDate,p:CoachProfile,profile:JSONObject,result:CoachResult,connected:Boolean=false){
         val page=ui.screen("planner","Seu plano",::show)
         val blockWeeks=profile.optInt("weeks",1)
+        val limit=CoachEngine.sessionLimit(p)
         val summary=ui.card(page,highlighted=true)
+        ui.line(summary,if(connected)"COACH HÍBRIDO · SUGESTÃO VALIDADA" else "COACH ADAPTATIVO · OFFLINE",12,accentColor,bold=true)
         ui.line(summary,"${goals[p.goal]} · ${p.days.size} dias/semana",21,accentColor,bold=true)
-        ui.line(summary,"${start.br()} a ${start.plusDays(blockWeeks*7L-1).br()} · até ${p.minutes} min/sessão",14)
+        ui.line(summary,"${start.br()} a ${start.plusDays(blockWeeks*7L-1).br()} · até ${limit} min/sessão",14)
         ui.line(summary,"Foco: ${priorities[p.priority]} · ${p.age} anos",13,mutedColor)
         val anthropometry=listOfNotNull(profile.number("height")?.let{"Altura: ${fmt(it)} cm"},profile.number("weight")?.let{"Peso: ${fmt(it)} kg"})
         if(anthropometry.isNotEmpty())ui.line(summary,anthropometry.joinToString(" · ")+" · dados de acompanhamento, não cálculo de carga",12,mutedColor)
@@ -209,12 +216,61 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         val edited=result.days.toMutableList()
         val rationale=ui.card(page)
         ui.section(rationale,"Critérios da proposta inicial")
-        ui.line(rationale,"Distribuição por grupos, objetivo, experiência, tempo, locais e equipamentos confirmados. A ficha é uma sugestão geral; não é um diagnóstico, um LLM ou uma prescrição clínica.",13)
+        ui.line(rationale,"Distribuição por grupos, objetivo, experiência, tempo, locais e equipamentos confirmados. A ficha é uma sugestão geral, não um diagnóstico nem uma prescrição clínica. A IA conectada só pode escolher alternativas validadas pelo motor local.",13)
         result.notes.forEach{ui.line(rationale,"• $it",13,mutedColor)}
         val coverage=ui.line(rationale,"",14,accentColor,bold=true)
         fun refreshCoverage(){
             val groups=edited.flatMap{it.items}.mapNotNull{item->CoachEngine.catalog.firstOrNull{it.exercise.name==item.name}?.group}.distinct()
             coverage.text="Grupos/padrões selecionados: "+groups.joinToString(" · ")
+        }
+        val remote=ui.card(page)
+        ui.section(remote,"IA conectada (opcional)")
+        ui.line(remote,"Refine a seleção de exercícios com um serviço generativo. Ele recebe apenas os IDs das opções compatíveis, objetivo, experiência, recuperação e um indicador de familiaridade. Não envia peso, bioimpedância, idade exata, datas ou registros brutos. Séries, duração, grupos e limites continuam locais.",12,mutedColor)
+        lateinit var aiButton:android.widget.Button
+        aiButton=ui.button(remote,"Solicitar sugestão da IA"){
+            val snapshot=edited.toList()
+            val request=runCatching{CoachAiPlan.make(p,snapshot)}.getOrNull()
+            if(request==null||request.slots.isEmpty()||request.slots.none{it.options.size>1}){
+                ui.message("Nenhuma alternativa adicional compatível nesta proposta.");return@button
+            }
+            val body=LinearLayout(ui).apply{orientation=LinearLayout.VERTICAL;setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(8))}
+            ui.line(body,"Configure o endereço HTTPS do gateway STRONGHI. O serviço deve estar publicado e possuir uma chave de API no servidor.",14)
+            val endpoint=ui.field(body,"https://seu-servidor/v1/coach/refine",coachEndpoint,numeric=false)
+            val token=ui.field(body,"Token de acesso ao gateway",numeric=false).apply{
+                inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            ui.line(body,"A solicitação pode ter custo de API. O token não é salvo no aparelho. Não insira a chave da OpenAI aqui.",12,mutedColor)
+            val consent=check(body,"Autorizo o envio dos dados mínimos descritos para esta solicitação.")
+            val dialog=AlertDialog.Builder(ui).setTitle("Coach híbrido").setView(android.widget.ScrollView(ui).apply{addView(body)})
+                .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar e consultar",null).create()
+            dialog.setOnShowListener{
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                    val url=endpoint.text.toString().trim()
+                    val secret=token.text.toString().trim()
+                    if(!CoachAiClient.validEndpoint(url)){endpoint.error="Use HTTPS e o caminho /v1/coach/refine";return@setOnClickListener}
+                    if(secret.length !in 16..512||secret.any{it.isWhitespace()}){token.error="Informe o token do gateway";return@setOnClickListener}
+                    if(!consent.isChecked){ui.message("O envio precisa de autorização.");return@setOnClickListener}
+                    coachEndpoint=url;token.text.clear();dialog.dismiss()
+                    aiButton.isEnabled=false;aiButton.text="Consultando IA…"
+                    Thread{
+                        val refined=runCatching{CoachAiPlan.apply(p,snapshot,request,CoachAiClient.refine(url,secret,request))}.getOrNull()
+                        ui.runOnUiThread{
+                            if(ui.isFinishing||ui.isDestroyed||!aiButton.isAttachedToWindow)return@runOnUiThread
+                            aiButton.isEnabled=true;aiButton.text="Solicitar sugestão da IA"
+                            if(refined==null){ui.message("Serviço indisponível ou resposta incompatível. Plano offline preservado.");return@runOnUiThread}
+                            if(edited.toList()!=snapshot){ui.message("A ficha foi alterada durante a consulta. Solicite outra sugestão.");return@runOnUiThread}
+                            val changes=snapshot.zip(refined).flatMap{(old,new)->old.items.zip(new.items).filter{(a,b)->a.name!=b.name}.map{(a,b)->"${a.name} → ${b.name}"}}
+                            if(changes.isEmpty()){ui.message("A IA manteve a combinação atual.");return@runOnUiThread}
+                            AlertDialog.Builder(ui).setTitle("Revisar sugestão · ${changes.size} alterações")
+                                .setMessage(changes.joinToString("\n"))
+                                .setNegativeButton("Manter plano",null).setPositiveButton("Usar na proposta"){_,_->
+                                    preview(start,p,profile,result.copy(days=refined,notes=result.notes+"Alternativas sugeridas pela IA conectada, verificadas localmente. Revise a ficha antes de aplicar."),true)
+                                }.show()
+                        }
+                    }.start()
+                }
+            }
+            dialog.show()
         }
         for(dayIndex in edited.indices){
             val day=edited[dayIndex]
@@ -227,7 +283,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             fun redraw(){
                 list.removeAllViews()
                 val current=edited[dayIndex]
-                time.text="Estimativa: ${current.estimatedMinutes}/${p.minutes} min · ${current.items.size} exercícios"
+                time.text="Estimativa: ${current.estimatedMinutes}/${limit} min · ${current.items.size} exercícios"
                 fun update(items:List<PersonalItem>){edited[dayIndex]=current.copy(items=items,estimatedMinutes=4+items.sumOf{it.estimatedMinutes});redraw();refreshCoverage()}
                 for((index,item) in current.items.withIndex()){
                     ui.line(list,item.name,15,bold=true);ui.line(list,item.prescription,12,mutedColor)
@@ -239,7 +295,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
                         val group=candidates.firstOrNull{it.exercise.name==item.name}?.group
                         val options=candidates.filter{it.group==group&&current.items.none{s->s.name==it.exercise.name}}
                             .map{CoachEngine.item(it,p,if(it.exercise.cardio)item.estimatedMinutes else p.minutes)}
-                            .filter{current.estimatedMinutes-item.estimatedMinutes+it.estimatedMinutes<=p.minutes}
+                            .filter{current.estimatedMinutes-item.estimatedMinutes+it.estimatedMinutes<=limit}
                         if(options.isEmpty())ui.message("Sem alternativa compatível para este grupo.")
                         else AlertDialog.Builder(ui).setTitle("Alternativas do mesmo grupo").setItems(options.map{it.name}.toTypedArray()){_,i->update(current.items.toMutableList().apply{set(index,options[i])})}.show()
                     }
@@ -248,7 +304,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
                     }
                 }
                 ui.button(list,"+ Acrescentar exercício"){
-                    val remaining=p.minutes-current.estimatedMinutes
+                    val remaining=limit-current.estimatedMinutes
                     val choices=candidates.filter{c->current.items.none{it.name==c.exercise.name}}.map{CoachEngine.item(it,p,if(it.exercise.cardio)remaining.coerceIn(1,15) else p.minutes)}
                         .filter{it.estimatedMinutes<=remaining}
                     if(choices.isEmpty())ui.message("Nenhuma alternativa cabe no tempo disponível.")
@@ -271,3 +327,4 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         ui.button(page,"Alterar preferências",action=::show)
     }
 }
+

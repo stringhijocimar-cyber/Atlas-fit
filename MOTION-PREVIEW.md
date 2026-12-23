@@ -64,3 +64,10 @@ Feedback de Jocimar: retirar o visualizador 3D de todos os exercícios e prioriz
 - Proposta editável, orçamento estimado de minutos, bloqueio de incompatibilidades, cobertura parcial explicitada, bloco de 1 ou 4 semanas com preservação de sessões e rascunhos.
 - Referências gerais: CDC Physical Activity Basics — Older Adult Activity (https://www.cdc.gov/physical-activity-basics/guidelines/older-adults.html); limitações de bioimpedância, https://pmc.ncbi.nlm.nih.gov/articles/PMC8399582/.
 - Homologação em aparelho, revisão profissional das fichas e novas imagens por exercício permanecem necessárias.
+
+### 5.0.6 — 93 guias visuais e Coach híbrido
+- 40 novos pares de fases independentes, 93 exercícios com 186 poses e 372 marcadores de atenção, incluindo os 53 guias anteriores. Imagens fotorealistas ilustrativas geradas, não registro de atletas reais; não constituem comprovação clínica da execução. Isometrias usam preparação/sustentação sem reprodução automática.
+- Adaptação offline por familiaridade com movimentos registrados nos últimos 28 dias (opt-out) e recuperação autoinformada. Recuperação baixa reduz séries, complexidade e tempo (máximo 24 min, incluindo preparação). Não eleva cargas automaticamente.
+- Refinamento generativo opcional, com consentimento por consulta, gateway HTTPS próprio, alternativas enumeradas por grupo, equipamento, tipo e duração. Nenhuma chave da OpenAI no app. Dados brutos, idade exata e medições corporais permanecem locais. A resposta só vira proposta após validação e confirmação; falhas preservam a proposta local.
+- Gateway de referência e testes em `coach-gateway/`. Ainda não implantado nem exercitado com API real. Requer hospedagem, credenciais de servidor, TLS, monitoramento e controle de custos.
+- Homologação física e profissional pendente: ver `HOMOLOGACAO-ANDROID.md`. APK isolado de 4.7/4.9, assinatura de debug não é assinatura oficial de publicação.

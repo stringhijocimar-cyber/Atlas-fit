@@ -11,7 +11,7 @@ internal object ExerciseCueCatalog {
         ExecutionCue(title,start,end,listOf(CuePoint(x1,y1),CuePoint(x2,y2)))
     private fun arrow(x1:Int,y1:Int,x2:Int,y2:Int)=CueArrow(CuePoint(x1,y1),CuePoint(x2,y2))
     private fun g(a:ExecutionCue,b:ExecutionCue,direction:CueArrow?=null)=VisualGuide(listOf(a,b),direction)
-    val entries=mapOf(
+    private val original=mapOf(
         "pec_deck" to g(
             cue("Apoio do tronco","Costas apoiadas e pés firmes.","Mantenha o tronco no encosto.",47,59,46,56),
             cue("Trajetória dos braços","Abra com controle e cotovelos suavemente flexionados.","Aproxime as mãos sem elevar os ombros.",17,38,62,40),arrow(13,25,37,25)),
@@ -172,5 +172,7 @@ internal object ExerciseCueCatalog {
             cue("Braços","Mantenha os cotovelos próximos ao corpo.","Gire a corda com movimentos controlados dos punhos.",68,39,68,38),
             cue("Salto","Apoie os pés em uma base estável.","Faça saltos baixos e aterrise suavemente.",50,86,50,76),arrow(65,90,65,74))
     )
+    val entries:Map<String,VisualGuide> = original+ExtraVisualCues.entries
     operator fun get(id:String):VisualGuide?=entries[id]
 }
+
