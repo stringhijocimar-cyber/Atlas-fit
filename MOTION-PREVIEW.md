@@ -72,3 +72,11 @@ Feedback de Jocimar: retirar o visualizador 3D de todos os exercícios e prioriz
 - Gateway de referência e testes em `coach-gateway/`. Ainda não implantado nem exercitado com API real. Requer hospedagem, credenciais de servidor, TLS, monitoramento e controle de custos.
 - Homologação física e profissional pendente: ver `HOMOLOGACAO-ANDROID.md`. APK isolado de 4.7/4.9, assinatura de debug não é assinatura oficial de publicação.
 - O APK 5.0.6 foi isolado com identificador `br.com.atlasfit.motionpreview506` porque a assinatura de debug do CI difere da 5.0.5. Instala ao lado das versões anteriores; migre os registros por backup JSON sem desinstalar. Fotos permanecem no app de origem e não integram o backup.
+
+## STRONGHI Motion 5.0.7 Preview — calistenia e Coach
+- Biblioteca visual acessível também pelo treino/início, com filtros Calistenia, Sem equipamento e busca por grupo muscular. São 125 exercícios (32 novos de peso corporal, barras e apoios), com duas poses próprias, explicação e indicações técnicas; as ilustrações não são avaliação biomecânica.
+- Ajustes concentra Coach, plano confirmado, preferências, bioimpedância e backup. Modelo híbrido: regras adaptativas locais e refinamento generativo por gateway HTTPS opcional previamente configurado; nenhum serviço externo foi implantado neste preview.
+- Fichas podem ser personalizadas por data e modelos A/B/C e casa editados (adicionar/trocar/retirar/reordenar). Equipamentos, nível e restrições filtram novas opções. Templates antigos podem exigir revisão manual. Snapshots congelam a estrutura ao iniciar; histórico não é reescrito.
+- Barra de orçamento inclui 4 min de preparação, execução e intervalos estimados. Cronômetro indica uso real; atingir o limite não encerra a atividade automaticamente. O plano respeita duração por dia e exibe quantidade por local.
+- Justificativa baseada no objetivo, grupos cobertos/ausentes, anamnese, histórico e medidas comparáveis. Metas de processo e revisões em 4, 12 e 24 semanas; não garantem mudanças corporais nem substituem avaliação profissional. Apenas o bloco confirmado entra na agenda.
+- Instalação isolada: `br.com.atlasfit.motionpreview507`. Backup JSON da versão anterior deve ser importado manualmente. Fotos locais não integram o arquivo.

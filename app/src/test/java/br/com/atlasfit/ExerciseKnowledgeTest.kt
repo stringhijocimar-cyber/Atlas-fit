@@ -7,7 +7,7 @@ import java.io.File
 class ExerciseKnowledgeTest {
     @Test fun allExercisesHaveIndividualTechnicalGuidance(){
         val guides=ExerciseGuides.exercises.map{ExerciseGuides[it]}.distinctBy{it.id}
-        assertEquals(93,guides.size)
+        assertEquals(125,guides.size)
         assertEquals(guides.map{it.id}.toSet(),ExerciseKnowledgeBase.entries.keys+ExpandedCatalog.entries.map{it.movement.guide.id})
         for(g in guides){
             val data=ExerciseKnowledgeBase[g.id]

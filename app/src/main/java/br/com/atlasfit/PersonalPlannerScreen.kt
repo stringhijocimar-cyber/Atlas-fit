@@ -12,8 +12,8 @@ import kotlin.math.roundToInt
 internal data class PersonalItem(val name:String,val prescription:String,val reason:String="",val estimatedMinutes:Int=0) {
     fun json()=JSONObject().put("name",name).put("prescription",prescription).put("reason",reason).put("estimatedMinutes",estimatedMinutes)
 }
-internal data class PersonalDay(val offset:Int,val title:String,val items:List<PersonalItem>,val location:String="",val estimatedMinutes:Int=0) {
-    fun json()=JSONObject().put("title",title).put("items",JSONArray(items.map { it.json() })).put("location",location).put("estimatedMinutes",estimatedMinutes)
+internal data class PersonalDay(val offset:Int,val title:String,val items:List<PersonalItem>,val location:String="",val estimatedMinutes:Int=0,val targetMinutes:Int=0) {
+    fun json()=JSONObject().put("title",title).put("items",JSONArray(items.map { it.json() })).put("location",location).put("estimatedMinutes",estimatedMinutes).put("targetMinutes",targetMinutes)
 }
 internal object PersonalPlanner {
     fun generate(goal:Int,days:Int,minutes:Int,level:Int,priority:Int,equipment:Int):List<PersonalDay> {
@@ -71,6 +71,10 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         text=label;setTextColor(android.graphics.Color.WHITE);isChecked=selected
         minHeight=ui.dp(44);parent.addView(this)
     }
+    private fun refreshDayCounts(label:android.widget.TextView,selected:List<android.widget.CheckBox>,spinners:List<Spinner>,locations:List<String>){
+        val groups=selected.indices.filter{selected[it].isChecked&&it<spinners.size}.map{locations[spinners[it].selectedItemPosition.coerceIn(0,locations.lastIndex)]}.groupingBy{it}.eachCount()
+        label.text="${groups.values.sum()} fichas/semana"+if(groups.isEmpty())"" else " · "+groups.entries.joinToString(" · "){"${it.value} ${it.key}"}
+    }
     private fun bioDetails(parent:LinearLayout,bio:CoachBio){
         if(bio.latestDate.isBlank()){
             ui.line(parent,"Nenhuma avaliação de composição corporal registrada. Você pode montar um plano e adicionar os dados depois.",13,mutedColor);return
@@ -91,7 +95,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
     private fun fmt(value:Double)=((value*10).roundToInt()/10.0).br()
     private fun signed(value:Double)=(if(value>0)"+" else "")+fmt(value)
     fun show(){
-        val page=ui.screen("planner","STRONGHI Coach")
+        val page=ui.screen("planner","STRONGHI Coach",ui::openSettings)
         ui.line(page,"Avaliação, rotina e proposta de treino. Coach adaptativo funciona offline; IA conectada é opcional e exige sua autorização.",14,mutedColor)
         val old=draftProfile?:ui.store.objectPref("personalProfile")
         val bio=CoachBio.from(ui.store.assessments(),LocalDate.now())
@@ -121,6 +125,9 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         val locations=CoachEngine.locations
         val selectedDays=mutableListOf<android.widget.CheckBox>()
         val dayLocations=mutableListOf<Spinner>()
+        val dayMinutes=mutableListOf<Spinner>()
+        val oldMinutes=old.optJSONObject("dayMinutes")
+        val counts=ui.line(routine,"",13,accentColor,bold=true)
         for(i in weekdays.indices){
             val row=ui.row(routine).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
             val saved=oldDays?.optString(i.toString()).orEmpty()
@@ -130,11 +137,18 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             }
             row.addView(chosen,LinearLayout.LayoutParams(0,ui.dp(52),.9f))
             val sp=spinner(locations,locations.indexOf(saved.ifBlank{oldLocation}).coerceAtLeast(0))
-            row.addView(sp,LinearLayout.LayoutParams(0,ui.dp(52),1.1f))
+            row.addView(sp,LinearLayout.LayoutParams(0,ui.dp(52),1.3f))
+            val duration=spinner(listOf("Padrão")+durations.map{"$it min"},durations.indexOf(oldMinutes?.optInt(i.toString(),0)?:0)+1)
+            val durationRow=ui.row(routine).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+            ui.line(durationRow,"Duração",12,mutedColor).apply{layoutParams=LinearLayout.LayoutParams(0,-2,.9f)}
+            durationRow.addView(duration,LinearLayout.LayoutParams(0,ui.dp(48),1.3f));duration.isEnabled=chosen.isChecked
             sp.isEnabled=chosen.isChecked
-            chosen.setOnCheckedChangeListener{_,checked->sp.isEnabled=checked}
-            selectedDays.add(chosen);dayLocations.add(sp)
+            selectedDays.add(chosen);dayLocations.add(sp);dayMinutes.add(duration)
+            chosen.setOnCheckedChangeListener{_,checked->sp.isEnabled=checked;duration.isEnabled=checked;refreshDayCounts(counts,selectedDays,dayLocations,locations)}
+            sp.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(parent:android.widget.AdapterView<*>?){};override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long){refreshDayCounts(counts,selectedDays,dayLocations,locations)}}
         }
+        refreshDayCounts(counts,selectedDays,dayLocations,locations)
+        ui.line(routine,"Cada dia marcado cria uma ficha. Padrão usa o tempo geral; você pode definir 15–60 minutos por dia.",12,mutedColor)
         val weeks=select(routine,"Duração do bloco",listOf("1 semana","4 semanas"),if(old.optInt("weeks",4)==1)0 else 1)
         val planName=ui.field(routine,"Nome do plano (opcional)",old.optString("planName"),numeric=false)
         val gearCard=ui.card(page)
@@ -183,14 +197,15 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             val days=selectedDays.indices.filter{selectedDays[it].isChecked}
             if(days.size !in 2..6){ui.message("Escolha entre 2 e 6 dias, reservando recuperação.");return@button}
             val mapping=days.associateWith{locations[dayLocations[it].selectedItemPosition]}
-            val scheduled=mapping.map{(i,location)->CoachDay((i-(start.dayOfWeek.value-1)+7)%7,location)}
+            val customMinutes=days.associateWith{i->durations.getOrNull(dayMinutes[i].selectedItemPosition-1)}
+            val scheduled=mapping.map{(i,location)->CoachDay((i-(start.dayOfWeek.value-1)+7)%7,location,customMinutes[i])}
             val g=gear.mapValues{it.value.toSet()}
             val adaptation=CoachAdaptation.from(ui.store.sessions(),LocalDate.now(),recovery.selectedItemPosition,adaptiveHistory.isChecked)
             val p=CoachProfile(years,goal.selectedItemPosition,level.selectedItemPosition,priority.selectedItemPosition,durations[mins.selectedItemPosition],low.isChecked,noFloor.isChecked,scheduled,g,planName.text.toString().trim(),if(useBio.isChecked)bio else CoachBio(),adaptation)
             val profile=JSONObject().put("age",years).put("goal",p.goal).put("level",p.level).put("priority",p.priority).put("minutes",p.minutes)
                 .put("days",days.size).put("weeks",if(weeks.selectedItemPosition==0)1 else 4).put("planName",p.name.take(40)).put("lowImpact",p.lowImpact)
                 .put("avoidFloor",p.avoidFloor).put("useBio",useBio.isChecked).put("adaptiveHistory",adaptiveHistory.isChecked).put("dayLocations",JSONObject(mapping.mapKeys{it.key.toString()}))
-                .put("gearByLocation",JSONObject(g.mapValues{JSONArray(it.value.toList())}))
+                .put("gearByLocation",JSONObject(g.mapValues{JSONArray(it.value.toList())})).put("dayMinutes",JSONObject(customMinutes.filterValues{it!=null}.mapKeys{it.key.toString()}))
             if(h!=null)profile.put("height",h);if(w!=null)profile.put("weight",w)
             if(p.bio.latestDate.isNotBlank())profile.put("bioDate",p.bio.latestDate)
             profile.put("start",start.toString());draftProfile=profile
@@ -201,11 +216,10 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
     private fun preview(start:LocalDate,p:CoachProfile,profile:JSONObject,result:CoachResult,connected:Boolean=false){
         val page=ui.screen("planner","Seu plano",::show)
         val blockWeeks=profile.optInt("weeks",1)
-        val limit=CoachEngine.sessionLimit(p)
         val summary=ui.card(page,highlighted=true)
         ui.line(summary,if(connected)"COACH HÍBRIDO · SUGESTÃO VALIDADA" else "COACH ADAPTATIVO · OFFLINE",12,accentColor,bold=true)
         ui.line(summary,"${goals[p.goal]} · ${p.days.size} dias/semana",21,accentColor,bold=true)
-        ui.line(summary,"${start.br()} a ${start.plusDays(blockWeeks*7L-1).br()} · até ${limit} min/sessão",14)
+        ui.line(summary,"${start.br()} a ${start.plusDays(blockWeeks*7L-1).br()} · tempos por ficha",14)
         ui.line(summary,"Foco: ${priorities[p.priority]} · ${p.age} anos",13,mutedColor)
         val anthropometry=listOfNotNull(profile.number("height")?.let{"Altura: ${fmt(it)} cm"},profile.number("weight")?.let{"Peso: ${fmt(it)} kg"})
         if(anthropometry.isNotEmpty())ui.line(summary,anthropometry.joinToString(" · ")+" · dados de acompanhamento, não cálculo de carga",12,mutedColor)
@@ -219,9 +233,11 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         ui.line(rationale,"Distribuição por grupos, objetivo, experiência, tempo, locais e equipamentos confirmados. A ficha é uma sugestão geral, não um diagnóstico nem uma prescrição clínica. A IA conectada só pode escolher alternativas validadas pelo motor local.",13)
         result.notes.forEach{ui.line(rationale,"• $it",13,mutedColor)}
         val coverage=ui.line(rationale,"",14,accentColor,bold=true)
+        val roadmapPanel=ui.card(page)
         fun refreshCoverage(){
             val groups=edited.flatMap{it.items}.mapNotNull{item->CoachEngine.catalog.firstOrNull{it.exercise.name==item.name}?.group}.distinct()
             coverage.text="Grupos/padrões selecionados: "+groups.joinToString(" · ")
+            roadmapPanel.removeAllViews();CoachRoadmap.show(ui,roadmapPanel,CoachRoadmap.build(p,edited,start,result.notes,connected))
         }
         val remote=ui.card(page)
         ui.section(remote,"IA conectada (opcional)")
@@ -235,7 +251,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             }
             val body=LinearLayout(ui).apply{orientation=LinearLayout.VERTICAL;setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(8))}
             ui.line(body,"Configure o endereço HTTPS do gateway STRONGHI. O serviço deve estar publicado e possuir uma chave de API no servidor.",14)
-            val endpoint=ui.field(body,"https://seu-servidor/v1/coach/refine",coachEndpoint,numeric=false)
+            val endpoint=ui.field(body,"https://seu-servidor/v1/coach/refine",coachEndpoint.ifBlank{ui.store.objectPref("coachSettings").optString("endpoint")},numeric=false)
             val token=ui.field(body,"Token de acesso ao gateway",numeric=false).apply{
                 inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
@@ -277,13 +293,15 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             val panel=ui.card(page)
             ui.line(panel,"${start.plusDays(day.offset.toLong()).br()} · ${day.location}",14,accentColor,bold=true)
             ui.line(panel,day.title,18,bold=true)
-            val time=ui.line(panel,"",13,mutedColor)
+            val time=SheetProgress(ui,panel)
             val list=LinearLayout(ui).apply{orientation=LinearLayout.VERTICAL;panel.addView(this)}
-            val candidates=CoachEngine.available(p,day.location)
+            val dayProfile=CoachEngine.profileForDay(p,day.offset)
+            val limit=CoachEngine.sessionLimit(dayProfile)
+            val candidates=CoachEngine.available(dayProfile,day.location)
             fun redraw(){
                 list.removeAllViews()
                 val current=edited[dayIndex]
-                time.text="Estimativa: ${current.estimatedMinutes}/${limit} min · ${current.items.size} exercícios"
+                time.update(SheetBudget(current.estimatedMinutes,limit),current.items.size)
                 fun update(items:List<PersonalItem>){edited[dayIndex]=current.copy(items=items,estimatedMinutes=4+items.sumOf{it.estimatedMinutes});redraw();refreshCoverage()}
                 for((index,item) in current.items.withIndex()){
                     ui.line(list,item.name,15,bold=true);ui.line(list,item.prescription,12,mutedColor)
@@ -294,7 +312,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
                     ui.button(actions,"Trocar",weighted=true,compact=true){
                         val group=candidates.firstOrNull{it.exercise.name==item.name}?.group
                         val options=candidates.filter{it.group==group&&current.items.none{s->s.name==it.exercise.name}}
-                            .map{CoachEngine.item(it,p,if(it.exercise.cardio)item.estimatedMinutes else p.minutes)}
+                            .map{CoachEngine.item(it,dayProfile,if(it.exercise.cardio)item.estimatedMinutes else dayProfile.minutes)}
                             .filter{current.estimatedMinutes-item.estimatedMinutes+it.estimatedMinutes<=limit}
                         if(options.isEmpty())ui.message("Sem alternativa compatível para este grupo.")
                         else AlertDialog.Builder(ui).setTitle("Alternativas do mesmo grupo").setItems(options.map{it.name}.toTypedArray()){_,i->update(current.items.toMutableList().apply{set(index,options[i])})}.show()
@@ -305,7 +323,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
                 }
                 ui.button(list,"+ Acrescentar exercício"){
                     val remaining=limit-current.estimatedMinutes
-                    val choices=candidates.filter{c->current.items.none{it.name==c.exercise.name}}.map{CoachEngine.item(it,p,if(it.exercise.cardio)remaining.coerceIn(1,15) else p.minutes)}
+                    val choices=candidates.filter{c->current.items.none{it.name==c.exercise.name}}.map{CoachEngine.item(it,dayProfile,if(it.exercise.cardio)remaining.coerceIn(1,15) else dayProfile.minutes)}
                         .filter{it.estimatedMinutes<=remaining}
                     if(choices.isEmpty())ui.message("Nenhuma alternativa cabe no tempo disponível.")
                     else AlertDialog.Builder(ui).setTitle("Exercícios disponíveis neste local").setItems(choices.map{it.name}.toTypedArray()){_,index->update(current.items+choices[index])}.show()
@@ -320,8 +338,9 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             AlertDialog.Builder(ui).setTitle("Aplicar $blockWeeks semana(s)?")
                 .setMessage("Os dias livres do bloco serão reprogramados, preservando treinos salvos, rascunhos e fichas A/B/C.")
                 .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar"){_,_->
+                    profile.put("roadmap",CoachRoadmap.build(p,edited,start,result.notes,connected))
                     val count=ui.store.savePersonalWeeks(start,edited,profile,blockWeeks)
-                    if(count==null)ui.message("Falha ao salvar") else {draftProfile=null;ui.message("$count dias atualizados");ui.openCalendar(start)}
+                    if(count==null)ui.message("Falha ao salvar") else if(count==0)ui.message("Nenhum dia livre para atualizar.") else {draftProfile=null;ui.message("$count dias atualizados");ui.openConfirmedPlan()}
                 }.show()
         }
         ui.button(page,"Alterar preferências",action=::show)

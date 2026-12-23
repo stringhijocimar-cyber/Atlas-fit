@@ -83,7 +83,7 @@ class AtlasFitTest {
     }
 
     @Test fun libraryHasOfflineGuidesForEveryExercise() {
-        assertEquals(93, ExerciseGuides.exercises.size)
+        assertEquals(125, ExerciseGuides.exercises.size)
         Workout.entries.flatMap(Workout::exercises).forEach { exercise ->
             val guide = ExerciseGuides[exercise]
             assertTrue(guide.target.isNotBlank() && guide.setup.isNotBlank() && guide.execution.isNotBlank())

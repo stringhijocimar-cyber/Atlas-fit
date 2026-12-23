@@ -13,8 +13,9 @@ internal object ExerciseVisuals {
     fun hasEnhanced(context:Context,id:String)=enhanced(context,id)!=null || exists(context,pairedPath(id))
     fun asset(context:Context,guide:ExerciseGuide)=if(exists(context,pairedPath(guide.id)))pairedPath(guide.id) else guide.movementPath
     fun has(context:Context,guide:ExerciseGuide)=hasEnhanced(context,guide.id) || exists(context,guide.movementPath)
+    val staticIds=setOf("home_plank","extra_wall_sit","extra_side_plank","extra_tandem","extra_single_balance","extra_side_plank_full","extra_hollow_hold","extra_hang")
     fun label(id:String,phase:Int):String=when(id){
-        "home_plank","extra_wall_sit","extra_side_plank","extra_tandem","extra_single_balance"->if(phase==0)"Preparação" else "Sustentação"
+        in staticIds->if(phase==0)"Preparação" else "Sustentação"
         "treadmill","home_walk","extra_jog","extra_heeltoe"->if(phase==0)"Contato" else "Passagem"
         "home_march"->if(phase==0)"Passada A" else "Passada B"
         "bike","extra_outdoor_bike"->if(phase==0)"Pedal A" else "Pedal B"

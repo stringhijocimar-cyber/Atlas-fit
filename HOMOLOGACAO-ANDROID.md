@@ -22,3 +22,12 @@ Candidato de teste. Faça backup antes de instalar, especialmente se já usa a p
 | H17 | Abrir 10 guias consecutivos por 1 min | Imagens legíveis, sem travamento ou lentidão percebida |
 
 Anotar modelo, Android, resultado Aprovado/Ajustar/Bloqueado e observação por item. H04 e H05 exigem avaliação visual e técnica; aprovação de tela isolada não equivale a homologação operacional. H15 depende de publicação autorizada do gateway e API real. Não promover para produção sem finalizar assinatura oficial, migração, revisão de execução e ensaio ponta a ponta.
+
+## 5.0.7 — roteiro de homologação física (pendente)
+1. Instalar ao lado da versão anterior; verificar histórico antigo intacto e importar backup JSON.
+2. Abrir Treino > Biblioteca / Explorar calistenia; filtrar Sem equipamento; observar posicionamento de cada uma das 32 novas poses e dicas.
+3. Ajustes > Coach: selecionar academia segunda (45 min), calistenia em casa terça (15 min), ao ar livre sábado (30 min); marcar equipamentos por local. Confirmar seleção, revisar cobertura, justificativa, metas de 4/12/24 semanas.
+4. Editar ficha programada: trocar, retirar, acrescentar e reordenar; bloquear excesso de tempo e duplicidade. Salvar, reabrir agenda e conferir persistência.
+5. Iniciar ficha, navegar e fechar/reabrir; conferir barra de tempo real, registro, pausas, snapshots e ausência de alteração retroativa. Verificar registro parcialmente concluído e tempo excedido (não interromper automaticamente).
+6. Conferir aderência ao bloco, replanejamento e backup/restauração dos novos campos; testar offline e gateway opcional apenas com servidor próprio.
+7. Conferir 6 abas no celular em telas estreitas, texto, toque e acessibilidade.

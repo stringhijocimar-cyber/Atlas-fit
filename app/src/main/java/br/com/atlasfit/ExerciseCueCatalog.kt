@@ -172,7 +172,7 @@ internal object ExerciseCueCatalog {
             cue("Braços","Mantenha os cotovelos próximos ao corpo.","Gire a corda com movimentos controlados dos punhos.",68,39,68,38),
             cue("Salto","Apoie os pés em uma base estável.","Faça saltos baixos e aterrise suavemente.",50,86,50,76),arrow(65,90,65,74))
     )
-    val entries:Map<String,VisualGuide> = original+ExtraVisualCues.entries
+    val entries:Map<String,VisualGuide> = original+ExtraVisualCues.entries+CalisthenicsCues.entries
     operator fun get(id:String):VisualGuide?=entries[id]
 }
 

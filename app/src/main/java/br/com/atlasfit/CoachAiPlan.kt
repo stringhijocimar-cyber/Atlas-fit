@@ -12,14 +12,15 @@ internal object CoachAiPlan {
         val slots=mutableListOf<CoachAiSlot>()
         val jsonSlots=JSONArray()
         for((dayIndex,day) in days.withIndex()){
-            val candidates=CoachEngine.available(profile,day.location)
+            val dayProfile=CoachEngine.profileForDay(profile,day.offset)
+            val candidates=CoachEngine.available(dayProfile,day.location)
             for((itemIndex,item) in day.items.withIndex()){
                 val current=candidates.firstOrNull{it.exercise.name==item.name}?:error("Item incompatível")
                 val original=ExerciseGuides[current.exercise].id
                 val options=linkedMapOf(original to item)
                 for(c in candidates.filter{it.group==current.group&&it.exercise.name!=item.name&&day.items.none{s->s.name==it.exercise.name}}
                     .sortedByDescending{profile.adaptation.familiar[it.exercise.name]?:0}.take(11)){
-                    val new=CoachEngine.item(c,profile,if(c.exercise.cardio)item.estimatedMinutes else profile.minutes)
+                    val new=CoachEngine.item(c,dayProfile,if(c.exercise.cardio)item.estimatedMinutes else dayProfile.minutes)
                     if(new.estimatedMinutes==item.estimatedMinutes&&c.exercise.timed==current.exercise.timed)
                         options[ExerciseGuides[c.exercise].id]=new
                 }
@@ -51,7 +52,7 @@ internal object CoachAiPlan {
             if(CoachEngine.available(profile,day.location).none{it.exercise.name==item.name&&it.group==slot.group})return null
             result[slot.day]=day.copy(items=day.items.toMutableList().apply{set(slot.item,item)})
         }
-        if(result.any{day->day.items.map{it.name}.distinct().size!=day.items.size||4+day.items.sumOf{it.estimatedMinutes}>CoachEngine.sessionLimit(profile)})return null
+        if(result.any{day->day.items.map{it.name}.distinct().size!=day.items.size||4+day.items.sumOf{it.estimatedMinutes}>CoachEngine.sessionLimit(profile,day.offset)})return null
         return result
     }
 }
