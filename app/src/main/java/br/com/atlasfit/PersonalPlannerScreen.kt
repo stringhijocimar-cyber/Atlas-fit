@@ -80,11 +80,14 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             ui.line(parent,"Nenhuma avaliação de composição corporal registrada. Você pode montar um plano e adicionar os dados depois.",13,mutedColor);return
         }
         ui.line(parent,"Última avaliação: ${bio.latestDate.localDate()?.br()}"+if(bio.source.isNotBlank())" · ${bio.source}" else "",14,accentColor,bold=true)
-        val values=listOf("Peso" to bio.weight?.let{"${fmt(it)} kg"},"Gordura corporal" to bio.fat?.let{"${fmt(it)}%"},
+        val values=listOf("Peso na avaliação" to bio.weight?.let{"${fmt(it)} kg"},"Gordura corporal" to bio.fat?.let{"${fmt(it)}%"},
+            "Massa gorda" to bio.fatKg?.let{"${fmt(it)} kg"},"Massa muscular total" to bio.totalMuscleKg?.let{"${fmt(it)} kg"},
             (if(bio.leanDerived)"Massa livre de gordura (calculada)" else "Massa livre de gordura") to bio.lean?.let{"${fmt(it)} kg"},
             "Músculo esquelético" to bio.muscle?.let{"${fmt(it)} kg"},"Cintura" to bio.waist?.let{"${fmt(it)} cm"},
             "Água corporal" to (bio.water?.let{"${fmt(it)}%"}?:bio.waterKg?.let{"${fmt(it)} kg"}),"Nível visceral (escala do aparelho)" to bio.visceral?.let{fmt(it)})
         values.forEach{(label,value)->if(value!=null)ui.line(parent,"$label · $value",13)}
+        if(bio.newerWeightDate.isNotBlank()&&bio.newerWeightKg!=null)ui.line(parent,"Pesagem posterior: ${fmt(bio.newerWeightKg)} kg · ${bio.newerWeightDate.localDate()?.br()} (não altera a data da composição)",13,mutedColor)
+        if(!bio.recent)ui.line(parent,"Laudo de composição com mais de 90 dias: referência histórica, sem ajuste automático da ficha.",13,mutedColor)
         if(bio.comparedDate.isNotBlank()){
             ui.line(parent,"Comparação com ${bio.comparedDate.localDate()?.br()} · mesma origem registrada",12,accentColor,bold=true)
             listOf("Peso" to bio.deltaWeight?.let{"${signed(it)} kg"},"Gordura" to bio.deltaFat?.let{"${signed(it)} p.p."},
@@ -104,7 +107,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         val age=ui.field(basics,"Idade em anos (18+)",old.optString("age").takeIf{it!="0"&&it.isNotBlank()}?:bio.ageYears?.toInt()?.toString().orEmpty(),decimals=false)
         val measures=ui.row(basics)
         val height=ui.field(measures,"Altura (cm) · opcional",old.optString("height").takeIf{it.isNotBlank()}?:bio.heightCm?.br().orEmpty(),weighted=true)
-        val weight=ui.field(measures,"Peso (kg) · opcional",old.number("weight")?.br()?:bio.weight?.br().orEmpty(),weighted=true)
+        val weight=ui.field(measures,"Peso (kg) · opcional",old.number("weight")?.br()?:(bio.newerWeightKg?:bio.weight)?.br().orEmpty(),weighted=true)
         val level=select(basics,"Experiência",listOf("Iniciante / retorno","Intermediário","Experiente"),old.optInt("level"))
         val goal=select(basics,"Objetivo principal",goals,old.optInt("goal"))
         val priority=select(basics,"Grupo prioritário",priorities,old.optInt("priority"))
@@ -112,8 +115,21 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         val bioCard=ui.card(page)
         ui.section(bioCard,"Composição corporal")
         bioDetails(bioCard,bio)
-        val useBio=check(bioCard,"Considerar avaliação no contexto do plano",old.optBoolean("useBio",true)&&bio.latestDate.isNotBlank())
-        useBio.isEnabled=bio.latestDate.isNotBlank()
+        val useBio=check(bioCard,"Usar composição corporal para adaptar a ficha",old.optBoolean("useBio",true)&&bio.compositionAvailable()&&bio.recent)
+        useBio.isEnabled=bio.compositionAvailable()&&bio.recent
+        ui.line(bioCard,"Quando disponível, a avaliação orienta a distribuição de força e cardio conforme o objetivo. Não altera cargas automaticamente e não é obrigatória.",12,mutedColor)
+        val suggestion=CoachBodyComposition.regional(bio)
+        val regional=if(suggestion!=null){
+            ui.line(bioCard,"Proporções musculares do aparelho · ${suggestion.proportions.entries.joinToString(" · "){(k,v)->"$k: ${fmt(v)}%"}}",13)
+            ui.line(bioCard,"Possível preferência: ${suggestion.label}. É uma observação relativa do aparelho, não diagnóstico. Só será usada com foco Equilibrado e sua confirmação.",12,mutedColor)
+            check(bioCard,"Aceitar preferência regional sugerida",old.optBoolean("regionalFromBio",false)&&useBio.isChecked).apply{
+                isEnabled=useBio.isChecked
+                useBio.setOnCheckedChangeListener{_,checked->isEnabled=checked;if(!checked)isChecked=false}
+            }
+        }else{
+            if(bio.compositionAvailable()&&bio.recent)ui.line(bioCard,"Sem uma diferença regional expressiva nos dados disponíveis; mantenha a estratégia equilibrada ou escolha seu foco.",12,mutedColor)
+            null
+        }
         ui.button(bioCard,"Registrar ou consultar bioimpedância"){ui.openBio()}
         val routine=ui.card(page)
         ui.section(routine,"Disponibilidade semanal")
@@ -201,10 +217,10 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
             val scheduled=mapping.map{(i,location)->CoachDay((i-(start.dayOfWeek.value-1)+7)%7,location,customMinutes[i])}
             val g=gear.mapValues{it.value.toSet()}
             val adaptation=CoachAdaptation.from(ui.store.sessions(),LocalDate.now(),recovery.selectedItemPosition,adaptiveHistory.isChecked)
-            val p=CoachProfile(years,goal.selectedItemPosition,level.selectedItemPosition,priority.selectedItemPosition,durations[mins.selectedItemPosition],low.isChecked,noFloor.isChecked,scheduled,g,planName.text.toString().trim(),if(useBio.isChecked)bio else CoachBio(),adaptation)
+            val p=CoachProfile(years,goal.selectedItemPosition,level.selectedItemPosition,priority.selectedItemPosition,durations[mins.selectedItemPosition],low.isChecked,noFloor.isChecked,scheduled,g,planName.text.toString().trim(),if(useBio.isChecked)bio else CoachBio(),adaptation,regional?.isChecked==true&&useBio.isChecked)
             val profile=JSONObject().put("age",years).put("goal",p.goal).put("level",p.level).put("priority",p.priority).put("minutes",p.minutes)
                 .put("days",days.size).put("weeks",if(weeks.selectedItemPosition==0)1 else 4).put("planName",p.name.take(40)).put("lowImpact",p.lowImpact)
-                .put("avoidFloor",p.avoidFloor).put("useBio",useBio.isChecked).put("adaptiveHistory",adaptiveHistory.isChecked).put("dayLocations",JSONObject(mapping.mapKeys{it.key.toString()}))
+                .put("avoidFloor",p.avoidFloor).put("useBio",useBio.isChecked).put("regionalFromBio",p.regionalFromBio).put("adaptiveHistory",adaptiveHistory.isChecked).put("dayLocations",JSONObject(mapping.mapKeys{it.key.toString()}))
                 .put("gearByLocation",JSONObject(g.mapValues{JSONArray(it.value.toList())})).put("dayMinutes",JSONObject(customMinutes.filterValues{it!=null}.mapKeys{it.key.toString()}))
             if(h!=null)profile.put("height",h);if(w!=null)profile.put("weight",w)
             if(p.bio.latestDate.isNotBlank())profile.put("bioDate",p.bio.latestDate)
@@ -220,7 +236,9 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         ui.line(summary,if(connected)"COACH HÍBRIDO · SUGESTÃO VALIDADA" else "COACH ADAPTATIVO · OFFLINE",12,accentColor,bold=true)
         ui.line(summary,"${goals[p.goal]} · ${p.days.size} dias/semana",21,accentColor,bold=true)
         ui.line(summary,"${start.br()} a ${start.plusDays(blockWeeks*7L-1).br()} · tempos por ficha",14)
-        ui.line(summary,"Foco: ${priorities[p.priority]} · ${p.age} anos",13,mutedColor)
+        val bioDecision=CoachBodyComposition.evaluate(p)
+        ui.line(summary,"Foco: ${bioDecision.regional?.label?.let{"$it · preferência do laudo"}?:priorities[p.priority]} · ${p.age} anos",13,mutedColor)
+        ui.line(summary,if(bioDecision.active)"Composição corporal aplicada ao planejamento" else "Planejamento pelo perfil e disponibilidade",12,accentColor)
         val anthropometry=listOfNotNull(profile.number("height")?.let{"Altura: ${fmt(it)} cm"},profile.number("weight")?.let{"Peso: ${fmt(it)} kg"})
         if(anthropometry.isNotEmpty())ui.line(summary,anthropometry.joinToString(" · ")+" · dados de acompanhamento, não cálculo de carga",12,mutedColor)
         val eligible=p.days.flatMap{CoachEngine.available(p,it.location)}.distinctBy{it.exercise.name}.size
@@ -230,7 +248,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         val edited=result.days.toMutableList()
         val rationale=ui.card(page)
         ui.section(rationale,"Critérios da proposta inicial")
-        ui.line(rationale,"Distribuição por grupos, objetivo, experiência, tempo, locais e equipamentos confirmados. A ficha é uma sugestão geral, não um diagnóstico nem uma prescrição clínica. A IA conectada só pode escolher alternativas validadas pelo motor local.",13)
+        ui.line(rationale,"Distribuição por grupos, objetivo, experiência, tempo, locais, equipamentos e composição corporal (quando disponível e confirmada). A ficha é uma sugestão geral, não uma prescrição clínica. A IA conectada só escolhe alternativas validadas localmente.",13)
         result.notes.forEach{ui.line(rationale,"• $it",13,mutedColor)}
         val coverage=ui.line(rationale,"",14,accentColor,bold=true)
         val roadmapPanel=ui.card(page)
