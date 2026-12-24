@@ -10,12 +10,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // 5.0.8 isolated candidate: preserve 4.x and older preview installations.
-        applicationId = "br.com.atlasfit.motionpreview508"
+        // 5.0.9 isolated candidate: preserve 4.x and older preview installations.
+        applicationId = "br.com.atlasfit.motionpreview509"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "5.0.8"
+        versionCode = 10
+        versionName = "5.0.9"
     }
 
     compileOptions {
@@ -32,6 +32,7 @@ kotlin {
 
 dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

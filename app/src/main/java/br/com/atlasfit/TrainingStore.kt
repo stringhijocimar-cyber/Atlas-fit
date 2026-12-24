@@ -100,6 +100,22 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
         val rows = records("bio").toMutableList()
         var added = 0
         for (assessment in incoming) {
+            val source = assessment.optString("source")
+            val match = rows.indexOfFirst { sameAssessment(it, assessment) }
+            if (match >= 0 && Regex("^Unique Health · [0-2][0-9]:[0-5][0-9]$").matches(source)) {
+                val existing = rows[match]
+                val merged = JSONObject(existing.toString())
+                var changed = false
+                for (key in assessment.keys().asSequence()) {
+                    if (key in setOf("date", "source") || key.endsWith("Unit") || existing.has(key) || assessment.isNull(key)) continue
+                    val value = assessment.number(key) ?: continue
+                    merged.put(key, value)
+                    if (assessment.has(key+"Unit")) merged.put(key+"Unit", assessment.optString(key+"Unit"))
+                    changed = true
+                }
+                if (changed) { rows[match] = merged; added++ }
+                continue
+            }
             if (rows.any {
                 sameAssessment(it, assessment) ||
                     (it.optString("date") == assessment.optString("date") &&
@@ -309,4 +325,5 @@ internal fun mergeRecords(key: String, current: List<JSONObject>, incoming: List
     }
     return rows to changes
 }
+
 

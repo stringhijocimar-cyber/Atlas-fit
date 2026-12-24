@@ -35,7 +35,22 @@ internal class BioScreen(private val ui: MainActivity) {
         Metric("trunkMuscleKg", "Músculo do tronco", "kg"), Metric("armLeftMuscleKg", "Músculo braço esquerdo", "kg"),
         Metric("armRightMuscleKg", "Músculo braço direito", "kg"), Metric("legLeftMuscleKg", "Músculo perna esquerda", "kg"),
         Metric("legRightMuscleKg", "Músculo perna direita", "kg"), Metric("bmi", "IMC", ""),
-        Metric("visceralLevel", "Nível de gordura visceral", ""), Metric("bmrKcal", "Metabolismo basal", "kcal")
+        Metric("visceralLevel", "Nível de gordura visceral", ""), Metric("bmrKcal", "Metabolismo basal", "kcal"),
+        Metric("ageYears", "Idade na avaliação", "anos", 120.0), Metric("heightCm", "Altura na avaliação", "cm", 250.0),
+        Metric("physicalScore", "Pontuação física do aparelho", "pontos", 100.0), Metric("bodyAgeYears", "Idade corporal estimada pelo aparelho", "anos", 120.0),
+        Metric("mineralKg", "Minerais", "kg"), Metric("proteinPct", "Proporção proteica", "%"),
+        Metric("skeletalPct", "Taxa de músculo esquelético", "%"), Metric("adiposityIndex", "Índice de adiposidade do aparelho", "% da referência"),
+        Metric("cellMassKg", "Massa celular corporal", "kg"),
+        Metric("armLeftFatRefPct", "Gordura braço esquerdo · proporção de referência", "% da referência"),
+        Metric("armRightFatRefPct", "Gordura braço direito · proporção de referência", "% da referência"),
+        Metric("trunkFatRefPct", "Gordura do tronco · proporção de referência", "% da referência"),
+        Metric("legLeftFatRefPct", "Gordura perna esquerda · proporção de referência", "% da referência"),
+        Metric("legRightFatRefPct", "Gordura perna direita · proporção de referência", "% da referência"),
+        Metric("armLeftMuscleRefPct", "Músculo braço esquerdo · proporção de referência", "% da referência"),
+        Metric("armRightMuscleRefPct", "Músculo braço direito · proporção de referência", "% da referência"),
+        Metric("trunkMuscleRefPct", "Músculo do tronco · proporção de referência", "% da referência"),
+        Metric("legLeftMuscleRefPct", "Músculo perna esquerda · proporção de referência", "% da referência"),
+        Metric("legRightMuscleRefPct", "Músculo perna direita · proporção de referência", "% da referência")
     )
 
     fun show() {
@@ -44,8 +59,8 @@ internal class BioScreen(private val ui: MainActivity) {
         ui.button(page, "Registrar avaliação") { form(null) }
         ui.button(page,"Avaliação de objetivos · STRONGHI Coach",primary=true) { ui.openCoach() }
         ui.button(page,"Relatório analítico completo") { ui.openAnalytics() }
-        ui.button(page, "Importar bioimpedância · Excel, PDF ou JSON", primary = true) { openFile() }
-        ui.line(page, "Planilhas .xlsx e PDFs com texto. Confira os valores antes de salvar; a leitura é local.", 14, mutedColor)
+        ui.button(page, "Importar laudo de bioimpedância", primary = true) { openFile() }
+        ui.line(page, "Unique Health: imagem original (PNG/JPG) ou PDF, Excel .xlsx e JSON. Campos ausentes não entram na avaliação. Leitura no aparelho.", 14, mutedColor)
         val entries = ui.store.assessments()
         if (entries.isEmpty()) {
             ui.line(page, "Nenhuma avaliação registrada.", 16, mutedColor)
@@ -187,7 +202,7 @@ internal class BioScreen(private val ui: MainActivity) {
                     while (true) {
                         val n = input.read(buffer)
                         if (n < 0) break
-                        require(out.size() + n <= 12_000_000) { "Arquivo excede o limite de 12 MB." }
+                        require(out.size() + n <= 20_000_000) { "Arquivo excede o limite de 20 MB." }
                         out.write(buffer, 0, n)
                     }
                     out.toByteArray()
@@ -195,6 +210,10 @@ internal class BioScreen(private val ui: MainActivity) {
                 when {
                     bytes.size >= 2 && bytes[0] == 80.toByte() && bytes[1] == 75.toByte() -> {
                         val document = BioDocumentImport.excel(bytes)
+                        Incoming(document.rows, document.warnings)
+                    }
+                    isImage(bytes) -> {
+                        val document = BioOcrReader.image(bytes)
                         Incoming(document.rows, document.warnings)
                     }
                     bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-" -> {
@@ -210,7 +229,13 @@ internal class BioScreen(private val ui: MainActivity) {
                                 stripper.getText(doc).also { require(it.length <= 100_000) { "Página com texto em excesso." } }
                             }
                         }
-                        val document = BioDocumentImport.pdfPages(pages)
+                        // For this vendor, positional OCR prevents importing the gauge's reference limits.
+                        val unique = pages.any { it.contains("Unique Health", true) || it.contains("composição humana", true) }
+                        val document = if (unique || pages.none { p -> p.any(Char::isLetter) }) {
+                            BioOcrReader.pdf(ui.applicationContext, bytes)
+                        } else runCatching { BioDocumentImport.pdfPages(pages) }.getOrElse {
+                            BioOcrReader.pdf(ui.applicationContext, bytes)
+                        }
                         Incoming(document.rows, document.warnings)
                     }
                     else -> parseJson(bytes)
@@ -221,17 +246,24 @@ internal class BioScreen(private val ui: MainActivity) {
                 if (ui.isFinishing || ui.isDestroyed || page.parent == null || !page.isShown) return@runOnUiThread
                 incoming.onSuccess { review(it, 0, emptyList()) }.onFailure {
                     val reason = if (it is IllegalArgumentException || it is IllegalStateException) it.message?.take(180) else null
-                    ui.message(reason ?: "Não foi possível ler o arquivo. Use Excel .xlsx, PDF com texto ou JSON válido.")
+                    ui.message(reason ?: "Não foi possível ler o arquivo. Use imagem original Unique Health, PDF, Excel .xlsx ou JSON válido.")
                     show()
                 }
             }
         }.start()
     }
 
+    private fun isImage(bytes: ByteArray): Boolean {
+        if (bytes.size < 12) return false
+        return ((bytes[0].toInt() and 255) == 0x89 && String(bytes, 1, 3, Charsets.US_ASCII) == "PNG") ||
+            ((bytes[0].toInt() and 255) == 0xff && (bytes[1].toInt() and 255) == 0xd8) ||
+            (String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP")
+    }
+
     private fun parseJson(bytes: ByteArray): Incoming {
         require(bytes.size <= 1_024_000) { "JSON muito grande." }
         val content = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF").trim()
-        require(content.startsWith("{") || content.startsWith("[")) { "Formato não reconhecido. Selecione .xlsx, .pdf ou .json." }
+        require(content.startsWith("{") || content.startsWith("[")) { "Formato não reconhecido. Selecione .png, .jpg, .xlsx, .pdf ou .json." }
         val root = if (content.startsWith("{")) JSONObject(content) else null
         val rows = root?.getJSONArray("assessments") ?: JSONArray(content)
         val goals = root?.optJSONObject("goals")
@@ -267,7 +299,7 @@ internal class BioScreen(private val ui: MainActivity) {
         val page = ui.screen("bioForm", "Conferir importação", ::show)
         if (index == incoming.rows.size) {
             ui.line(page, "${accepted.size} de ${incoming.rows.size} avaliações conferidas.", 20, accentColor, bold = true)
-            ui.line(page, "O histórico existente será preservado. Registros repetidos não serão adicionados.", 14, mutedColor)
+            ui.line(page, "O histórico existente será preservado. A mesma pesagem Unique Health só recebe campos adicionais que estavam vazios.", 14, mutedColor)
             val importGoals = android.widget.CheckBox(ui).apply {
                 text = "Importar também metas do JSON (se não houver metas cadastradas)"
                 setTextColor(mutedColor)
@@ -280,7 +312,7 @@ internal class BioScreen(private val ui: MainActivity) {
                 if (importGoals.isChecked && incoming.goals != null && ui.store.controlGoals().length() == 0) {
                     if (!ui.store.saveControlGoals(incoming.goals)) ui.message("Avaliações salvas; falha ao importar metas.")
                 }
-                ui.message("$added avaliações importadas · ${accepted.size - added} repetidas")
+                ui.message("$added avaliações novas ou complementadas · ${accepted.size - added} repetidas")
                 show()
             }
             ui.button(page, "Cancelar sem salvar") { show() }
@@ -288,7 +320,7 @@ internal class BioScreen(private val ui: MainActivity) {
         }
         val entry = incoming.rows[index]
         ui.line(page, "Avaliação ${index + 1} de ${incoming.rows.size}", 20, accentColor, bold = true)
-        ui.line(page, "Confira com o laudo, corrija ou apague valores incorretos. Somente as avaliações confirmadas serão salvas.", 14, mutedColor)
+        ui.line(page, "Confira com o laudo, corrija ou apague valores incorretos. Somente os campos confirmados serão salvos. Campos sem leitura não são preenchidos.", 14, mutedColor)
         if (incoming.warnings.isNotEmpty()) {
             val warning = ui.card(page)
             ui.line(warning, "Atenção · campos ignorados ou ambíguos", 16, bold = true)
