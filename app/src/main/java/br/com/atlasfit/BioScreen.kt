@@ -44,7 +44,8 @@ internal class BioScreen(private val ui: MainActivity) {
         ui.button(page, "Registrar avaliação") { form(null) }
         ui.button(page,"Avaliação de objetivos · STRONGHI Coach",primary=true) { ui.openCoach() }
         ui.button(page,"Relatório analítico completo") { ui.openAnalytics() }
-        ui.button(page, "Importar histórico de avaliações") { openFile() }
+        ui.button(page, "Importar bioimpedância · Excel, PDF ou JSON", primary = true) { openFile() }
+        ui.line(page, "Planilhas .xlsx e PDFs com texto. Confira os valores antes de salvar; a leitura é local.", 14, mutedColor)
         val entries = ui.store.assessments()
         if (entries.isEmpty()) {
             ui.line(page, "Nenhuma avaliação registrada.", 16, mutedColor)
@@ -170,60 +171,175 @@ internal class BioScreen(private val ui: MainActivity) {
         }
     }
 
+    private data class Incoming(val rows: List<JSONObject>, val warnings: List<String> = emptyList(), val goals: JSONObject? = null)
+    private var reading = false
+
     fun importFile(uri: android.net.Uri) {
-        val incoming = runCatching {
-            val content = ui.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-                val buffer = CharArray(4096)
-                val result = StringBuilder()
-                while (true) {
-                    val count = reader.read(buffer)
-                    if (count < 0) break
-                    require(result.length + count <= 256_000)
-                    result.append(buffer, 0, count)
-                }
-                result.toString()
-            } ?: error("Arquivo indisponível")
-            val root = if (content.trimStart().startsWith("{")) JSONObject(content) else null
-            val rows = root?.getJSONArray("assessments") ?: JSONArray(content)
-            val goals = root?.optJSONObject("goals")
-            if (goals != null) require(ControlScreen.validGoals(goals))
-            require(rows.length() in 1..500)
-            (0 until rows.length()).map { index ->
-                val row = rows.getJSONObject(index)
-                val date = requireNotNull(row.optString("date").localDate())
-                require(date <= LocalDate.now())
-                val entry = JSONObject().put("date", date.toString())
-                    .put("source", row.optString("source").trim().take(120))
-                for (metric in metrics) {
-                    if (row.isNull(metric.key)) continue
-                    val value = requireNotNull(row.number(metric.key))
-                    val unit = metric.unitFor(row)
-                    val acceptedUnits = when (metric.key) {
-                        "muscle" -> listOf("%", "kg", "kg esquelética")
-                        "water" -> listOf("%", "kg")
-                        else -> listOf(metric.unit)
+        if (reading) return
+        reading = true
+        val page = ui.screen("bioForm", "Importar bioimpedância", ::show)
+        ui.line(page, "Lendo arquivo no aparelho… Nenhum dado será enviado à internet.", 16, mutedColor)
+        Thread {
+            val incoming = runCatching {
+                val bytes = ui.contentResolver.openInputStream(uri)?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        require(out.size() + n <= 12_000_000) { "Arquivo excede o limite de 12 MB." }
+                        out.write(buffer, 0, n)
                     }
-                    require(unit in acceptedUnits && metric.accepts(value, unit))
-                    require(metric.key != "weight" || value > 0)
-                    entry.put(metric.key, value)
-                    if (unit != metric.unit) entry.put(metric.key + "Unit", unit)
+                    out.toByteArray()
+                } ?: error("Arquivo indisponível.")
+                when {
+                    bytes.size >= 2 && bytes[0] == 80.toByte() && bytes[1] == 75.toByte() -> {
+                        val document = BioDocumentImport.excel(bytes)
+                        Incoming(document.rows, document.warnings)
+                    }
+                    bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-" -> {
+                        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(ui.applicationContext)
+                        val pages = com.tom_roush.pdfbox.pdmodel.PDDocument.load(bytes).use { doc ->
+                            require(!doc.isEncrypted) { "PDF protegido. Exporte uma cópia sem senha." }
+                            require(doc.numberOfPages in 1..20) { "Use um laudo PDF de até 20 páginas." }
+                            (1..doc.numberOfPages).map { pageNumber ->
+                                val stripper = com.tom_roush.pdfbox.text.PDFTextStripper()
+                                stripper.sortByPosition = true
+                                stripper.startPage = pageNumber
+                                stripper.endPage = pageNumber
+                                stripper.getText(doc).also { require(it.length <= 100_000) { "Página com texto em excesso." } }
+                            }
+                        }
+                        val document = BioDocumentImport.pdfPages(pages)
+                        Incoming(document.rows, document.warnings)
+                    }
+                    else -> parseJson(bytes)
                 }
-                require(metrics.any { entry.has(it.key) })
-                entry
-            }.let { it to goals }
-        }.getOrElse {
-            ui.message("Arquivo inválido. Selecione um histórico JSON de avaliações Atlas Fit.")
+            }
+            ui.runOnUiThread {
+                reading = false
+                if (ui.isFinishing || ui.isDestroyed || page.parent == null || !page.isShown) return@runOnUiThread
+                incoming.onSuccess { review(it, 0, emptyList()) }.onFailure {
+                    val reason = if (it is IllegalArgumentException || it is IllegalStateException) it.message?.take(180) else null
+                    ui.message(reason ?: "Não foi possível ler o arquivo. Use Excel .xlsx, PDF com texto ou JSON válido.")
+                    show()
+                }
+            }
+        }.start()
+    }
+
+    private fun parseJson(bytes: ByteArray): Incoming {
+        require(bytes.size <= 1_024_000) { "JSON muito grande." }
+        val content = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF").trim()
+        require(content.startsWith("{") || content.startsWith("[")) { "Formato não reconhecido. Selecione .xlsx, .pdf ou .json." }
+        val root = if (content.startsWith("{")) JSONObject(content) else null
+        val rows = root?.getJSONArray("assessments") ?: JSONArray(content)
+        val goals = root?.optJSONObject("goals")
+        if (goals != null) require(ControlScreen.validGoals(goals)) { "Metas inválidas no JSON." }
+        require(rows.length() in 1..500) { "O JSON deve conter entre 1 e 500 avaliações." }
+        val entries = (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            val date = requireNotNull(row.optString("date").localDate()) { "Data inválida no JSON." }
+            require(date <= LocalDate.now()) { "Data futura no JSON." }
+            val entry = JSONObject().put("date", date.toString()).put("source", row.optString("source").trim().take(120))
+            for (metric in metrics) {
+                if (row.isNull(metric.key)) continue
+                val value = requireNotNull(row.number(metric.key))
+                val unit = metric.unitFor(row)
+                require(unit in acceptedUnits(metric) && metric.accepts(value, unit))
+                require(metric.key != "weight" || value > 0)
+                entry.put(metric.key, value)
+                if (unit != metric.unit) entry.put(metric.key + "Unit", unit)
+            }
+            require(metrics.any { entry.has(it.key) })
+            entry
+        }
+        return Incoming(entries, goals = goals)
+    }
+
+    private fun acceptedUnits(metric: Metric) = when (metric.key) {
+        "muscle" -> listOf("%", "kg", "kg esquelética")
+        "water" -> listOf("%", "kg")
+        else -> listOf(metric.unit)
+    }
+
+    private fun review(incoming: Incoming, index: Int, accepted: List<JSONObject>) {
+        val page = ui.screen("bioForm", "Conferir importação", ::show)
+        if (index == incoming.rows.size) {
+            ui.line(page, "${accepted.size} de ${incoming.rows.size} avaliações conferidas.", 20, accentColor, bold = true)
+            ui.line(page, "O histórico existente será preservado. Registros repetidos não serão adicionados.", 14, mutedColor)
+            val importGoals = android.widget.CheckBox(ui).apply {
+                text = "Importar também metas do JSON (se não houver metas cadastradas)"
+                setTextColor(mutedColor)
+                isChecked = false
+            }
+            if (incoming.goals != null && ui.store.controlGoals().length() == 0) page.addView(importGoals)
+            if (accepted.isNotEmpty()) ui.button(page, "Confirmar e salvar histórico", primary = true) {
+                val added = ui.store.importAssessments(accepted)
+                if (added == null) { ui.message("Falha ao salvar. Tente novamente."); return@button }
+                if (importGoals.isChecked && incoming.goals != null && ui.store.controlGoals().length() == 0) {
+                    if (!ui.store.saveControlGoals(incoming.goals)) ui.message("Avaliações salvas; falha ao importar metas.")
+                }
+                ui.message("$added avaliações importadas · ${accepted.size - added} repetidas")
+                show()
+            }
+            ui.button(page, "Cancelar sem salvar") { show() }
             return
         }
-        when (val added = ui.store.importAssessments(incoming.first)) {
-            null -> ui.message("Falha ao importar. Tente novamente.")
-            0 -> ui.message("As avaliações já estão no histórico.")
-            else -> ui.message("$added avaliações importadas")
+        val entry = incoming.rows[index]
+        ui.line(page, "Avaliação ${index + 1} de ${incoming.rows.size}", 20, accentColor, bold = true)
+        ui.line(page, "Confira com o laudo, corrija ou apague valores incorretos. Somente as avaliações confirmadas serão salvas.", 14, mutedColor)
+        if (incoming.warnings.isNotEmpty()) {
+            val warning = ui.card(page)
+            ui.line(warning, "Atenção · campos ignorados ou ambíguos", 16, bold = true)
+            incoming.warnings.take(12).forEach { ui.line(warning, it, 13, mutedColor) }
         }
-        if (incoming.second != null && ui.store.controlGoals().length() == 0) {
-            if (ui.store.saveControlGoals(incoming.second!!)) ui.message("Metas importadas no Projeto corporal")
+        var date = entry.optString("date").localDate()
+        lateinit var dateButton: android.widget.Button
+        dateButton = ui.button(page, date?.let { "Data · ${it.br()}" } ?: "Selecionar data da avaliação") {
+            ui.pickDate(date ?: LocalDate.now()) { chosen -> date = chosen; dateButton.text = "Data · ${chosen.br()}" }
         }
-        show()
+        val source = ui.field(page, "Origem do laudo", entry.optString("source"), numeric = false)
+        val units = mutableMapOf<String, String>()
+        val fields = metrics.filter { entry.has(it.key) }.associateWith { metric ->
+            val unit = metric.unitFor(entry)
+            units[metric.key] = unit
+            ui.line(page, caption(metric, unit), 14, mutedColor)
+            val field = ui.field(page, caption(metric, unit), entry.number(metric.key)?.let { java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString().replace('.', ',') }.orEmpty())
+            val options = acceptedUnits(metric)
+            if (options.size > 1) {
+                val group = ui.row(page)
+                options.forEach { option ->
+                    ui.button(group, option, weighted = true) {
+                        units[metric.key] = option
+                        field.hint = caption(metric, option)
+                        field.contentDescription = field.hint
+                    }
+                }
+            }
+            field
+        }
+        ui.button(page, "Conferido · continuar", primary = true) {
+            val selected = date
+            if (selected == null || selected > LocalDate.now()) {
+                ui.message("Informe a data correta da avaliação, até hoje."); return@button
+            }
+            val corrected = JSONObject().put("date", selected.toString()).put("source", source.text.toString().trim().take(120))
+            for ((metric, field) in fields) {
+                if (field.text.isBlank()) continue
+                val value = field.text.toString().decimal()
+                val unit = units.getValue(metric.key)
+                if (value == null || !metric.accepts(value, unit) || metric.key == "weight" && value <= 0) {
+                    field.error = "Valor inválido"; return@button
+                }
+                corrected.put(metric.key, value)
+                if (unit != metric.unit) corrected.put(metric.key + "Unit", unit)
+            }
+            if (metrics.none { corrected.has(it.key) }) { ui.message("Informe pelo menos um indicador ou ignore a avaliação."); return@button }
+            review(incoming, index + 1, accepted + corrected)
+        }
+        ui.button(page, "Ignorar esta avaliação") { review(incoming, index + 1, accepted) }
+        ui.button(page, "Cancelar tudo sem salvar") { show() }
     }
 
     companion object {
@@ -266,3 +382,4 @@ internal class TrendView(
         coordinates.forEach { (x, y) -> canvas.drawCircle(x, y, ui.dp(4).toFloat(), paint) }
     }
 }
+

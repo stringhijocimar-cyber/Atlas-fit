@@ -10,12 +10,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // 5.0.7 isolated candidate: preserve 4.x and older preview installations.
-        applicationId = "br.com.atlasfit.motionpreview507"
+        // 5.0.8 isolated candidate: preserve 4.x and older preview installations.
+        applicationId = "br.com.atlasfit.motionpreview508"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "5.0.7"
+        versionCode = 9
+        versionName = "5.0.8"
     }
 
     compileOptions {
@@ -31,8 +31,10 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
 
 
