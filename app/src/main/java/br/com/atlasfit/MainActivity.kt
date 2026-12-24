@@ -523,6 +523,7 @@ class MainActivity : Activity() {
             val item = card(page)
             line(item, it.name, 17, bold = true)
             line(item, describe(it), 14, mutedColor)
+            it.effort?.let{effort->line(item,"Esforço: ${effort.label}",14,accentColor)}
             it.rounds.forEach { round ->
                 val values = listOfNotNull(round.reps?.let { reps -> "$reps reps" },
                     round.load?.let { load -> "${load.br()} kg" },
@@ -676,4 +677,5 @@ class MainActivity : Activity() {
         }
     }
 }
+
 

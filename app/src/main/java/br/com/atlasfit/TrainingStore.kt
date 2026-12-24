@@ -12,10 +12,11 @@ internal data class ExerciseLog(
     val sets: Int? = null,
     val reps: Int? = null,
     val minutes: Int? = null,
-    val rounds: List<SetResult> = emptyList()
+    val rounds: List<SetResult> = emptyList(),
+    val effort: ExerciseEffort? = null
 ) {
     fun json() = JSONObject().put("name", name).put("load", load).put("sets", sets)
-        .put("reps", reps).put("minutes", minutes).put("rounds", JSONArray(rounds.map(SetResult::json)))
+        .put("reps", reps).put("minutes", minutes).put("rounds", JSONArray(rounds.map(SetResult::json))).put("effort", effort?.name)
 }
 
 internal data class Session(
@@ -41,7 +42,7 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
         val logs = row.optJSONArray("logs")?.objects().orEmpty().map { item ->
             ExerciseLog(item.optString("name"), item.number("load"), item.number("sets")?.toInt(),
                 item.number("reps")?.toInt(), item.number("minutes")?.toInt(),
-                item.optJSONArray("rounds")?.objects().orEmpty().map(SetResult::fromJson))
+                item.optJSONArray("rounds")?.objects().orEmpty().map(SetResult::fromJson), ExerciseEffort.parse(item.optString("effort")))
         }
         Session(date, workout, row.optBoolean("full"), logs, row.number("duration")?.toLong())
     }.sortedByDescending { it.date }
@@ -325,5 +326,6 @@ internal fun mergeRecords(key: String, current: List<JSONObject>, incoming: List
     }
     return rows to changes
 }
+
 
 

@@ -164,6 +164,49 @@ class AtlasFitTest {
         }
     }
 
+    @Test fun preservesOptionalEffortInDraftSessionAndReopenedRecord() {
+        val store=TrainingStore(preferences(mutableMapOf()))
+        val slot=Session(TrainingPlan.start,Workout.A,true)
+        val e=slot.workout.exercises.first()
+        val draft=WorkoutDraft()
+        draft.exercises[e.name]=ExerciseDraft(mutableListOf(SetEntry("10","20",true)),changed=true,effort=ExerciseEffort.MODERATE)
+        store.saveDraft(slot,draft)
+        val entry=store.draft(slot)!!.exercises.getValue(e.name)
+        assertEquals(ExerciseEffort.MODERATE,entry.effort)
+        val log=entry.log(e,null)!!
+        assertTrue(store.save(slot.copy(logs=listOf(log))))
+        val persisted=store.sessions().single().logs.single()
+        assertEquals(ExerciseEffort.MODERATE,persisted.effort)
+        assertEquals(ExerciseEffort.MODERATE,ExerciseDraft.fromLog(persisted).effort)
+        assertEquals(null,ExerciseDraft.fromJson(JSONObject("""{"rounds":[]}""")).effort)
+        assertEquals(null,ExerciseEffort.parse("unknown"))
+    }
+
+    @Test fun performanceRequiresTwoDistinctComparableMeasuredSessionsAndExplicitEffort() {
+        val today=LocalDate.parse("2026-12-24")
+        val name=Workout.A.exercises.first().name
+        val log=ExerciseLog(name,20.0,2,10,rounds=listOf(SetResult(1,10,20.0),SetResult(2,10,20.0)),effort=ExerciseEffort.LIGHT)
+        fun session(offset:Long,record:ExerciseLog=log,full:Boolean=true)=Session(today.minusDays(offset),Workout.A,full,listOf(record))
+        fun signal(vararg records:Session)=ExercisePerformance.signal(ExercisePerformance.history(records.toList(),name,today))
+        assertEquals(PerformanceSignal.DISCUSS,signal(session(1),session(4)))
+        assertEquals(null,signal(session(1),session(1,full=false)))
+        assertEquals(null,signal(session(1),session(4,full=false)))
+        assertEquals(null,signal(session(1),session(4,log.copy(rounds=emptyList()))))
+        assertEquals(null,signal(session(1),session(4,log.copy(effort=null))))
+        assertEquals(null,signal(session(1),session(29)))
+        assertEquals(null,signal(session(-1),session(4)))
+        assertEquals(PerformanceSignal.HOLD,signal(session(1,log.copy(effort=ExerciseEffort.HARD)),session(4)))
+        assertEquals(PerformanceSignal.REVIEW,signal(session(1,log.copy(effort=null)),session(4,log.copy(effort=ExerciseEffort.PAIN))))
+        assertEquals(null,signal(session(1,log.copy(effort=ExerciseEffort.MODERATE)),session(4,log.copy(effort=ExerciseEffort.PAIN))))
+        val history=listOf(session(1,log.copy(effort=ExerciseEffort.PAIN)),session(4))
+        val adaptation=CoachAdaptation.from(history,today,1,true)
+        assertEquals(PerformanceSignal.REVIEW,adaptation.performance[name])
+        assertTrue(CoachAdaptation.from(history,today,1,false).performance.isEmpty())
+        val p=CoachProfile(39,1,2,0,45,false,false,listOf(CoachDay(0,"Academia")),mapOf("Academia" to CoachEngine.gearFor("Academia").toSet()),adaptation=adaptation)
+        assertTrue(CoachEngine.available(p.copy(adaptation=CoachAdaptation()),"Academia").any{it.exercise.name==name})
+        assertTrue(CoachEngine.available(p,"Academia").none{it.exercise.name==name})
+    }
+
     private fun preferences(data: MutableMap<String, String>): SharedPreferences {
         fun editor(): SharedPreferences.Editor = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)
@@ -186,4 +229,5 @@ class AtlasFitTest {
         } as SharedPreferences
     }
 }
+
 

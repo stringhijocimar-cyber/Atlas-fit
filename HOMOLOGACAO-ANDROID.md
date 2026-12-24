@@ -31,3 +31,12 @@ Anotar modelo, Android, resultado Aprovado/Ajustar/Bloqueado e observação por 
 5. Iniciar ficha, navegar e fechar/reabrir; conferir barra de tempo real, registro, pausas, snapshots e ausência de alteração retroativa. Verificar registro parcialmente concluído e tempo excedido (não interromper automaticamente).
 6. Conferir aderência ao bloco, replanejamento e backup/restauração dos novos campos; testar offline e gateway opcional apenas com servidor próprio.
 7. Conferir 6 abas no celular em telas estreitas, texto, toque e acessibilidade.
+
+
+## 5.1.1 — acompanhamento de esforço e treino real
+- Registrar séries com repetições, carga e esforço percebido opcional; sair e retomar, salvar, reabrir detalhes e restaurar backup. Entradas legadas continuam sem esforço, sem inferência.
+- Conferir a última sessão recente por exercício (até 28 dias), com séries separadas, inclusive carga/repetições ausentes; sem comparar registros resumidos como séries reais.
+- Dois dias distintos, mesma ficha, séries com valores iguais e esforço leve: sinal de conversa sobre progressão, nunca carga automática. Não considerar registros incompletos, dia duplicado, futuro ou antigo.
+- Dor na última avaliação recente: não repetir movimento doloroso; gerar nova ficha com histórico ligado e verificar exclusão do exercício, mesmo após registro sem avaliação; conferir justificativa e cobertura parcial. Feedback é salvo junto de séries realizadas, não é registro clínico.
+- Esforço alto: revisar recuperação e técnica; histórico desligado: Coach não usa sinais. Verificar modo local e lista elegível para IA opcional.
+- Confirmar instalação isolada da versão 5.1.1; importar backup se desejar migrar. Homologação física ainda necessária.

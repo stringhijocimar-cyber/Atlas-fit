@@ -194,7 +194,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         ui.section(safety,"Preferências e aptidão")
         val recovery=select(safety,"Como está sua recuperação hoje?",listOf("Boa","Normal","Baixa · quero treino leve"),1)
         val adaptiveHistory=check(safety,"Considerar exercícios registrados nos últimos 28 dias",old.optBoolean("adaptiveHistory",true))
-        ui.line(safety,"O Coach usa o histórico para favorecer movimentos familiares, sem aumentar cargas automaticamente. Recuperação baixa reduz o estímulo e a complexidade.",12,mutedColor)
+        ui.line(safety,"O Coach favorece movimentos familiares, usa a avaliação de esforço e exclui da nova proposta exercícios com dor na última avaliação recente. Não altera cargas automaticamente. Recuperação baixa reduz o estímulo e a complexidade.",12,mutedColor)
         val low=check(safety,"Preferir exercícios sem saltos / baixo impacto",old.optBoolean("lowImpact",true))
         val noFloor=check(safety,"Evitar exercícios no chão",old.optBoolean("avoidFloor",false))
         ui.line(safety,"Se há lesão, dor importante, sintomas agudos, gestação/pós-parto ou restrição clínica sem orientação, este planejador geral não deve prescrever sua rotina. Procure avaliação individual.",13,mutedColor)
@@ -364,5 +364,6 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         ui.button(page,"Alterar preferências",action=::show)
     }
 }
+
 
 

@@ -221,6 +221,21 @@ internal class ExerciseScreens(private val ui: MainActivity) {
             .flatMap { it.logs.asSequence() }.firstOrNull { it.name == exercise.name }?.let(ui::describe)
             ?: ui.store.legacyLoad(slot.workout, exercise).takeIf(String::isNotBlank)
         if (previous != null) ui.line(page, "Último registro · $previous", 13, mutedColor)
+        if (!exercise.timed) {
+            val history=ExercisePerformance.history(ui.store.sessions(),exercise.name,minOf(slot.date,LocalDate.now()),slot)
+            val last=history.firstOrNull()
+            if(last!=null){
+                val performance=ui.card(page)
+                ui.section(performance,"Evolução do exercício")
+                ui.line(performance,"Última sessão recente · ${last.session.date.br()}",13,accentColor)
+                val measured=last.log.rounds.sortedBy{it.number}
+                if(measured.isNotEmpty()) measured.forEach{round->
+                    ui.line(performance,"Série ${round.number} · ${round.reps?.let{"$it rep."}?:"repetições não informadas"} · ${round.load?.let{"$it kg"}?:"carga não informada"}",13,mutedColor)
+                } else ui.line(performance,"Registro anterior resumido · ${ui.describe(last.log)}",13,mutedColor)
+                last.log.effort?.let{ui.line(performance,"Esforço: ${it.label}",13,mutedColor)}
+                ExercisePerformance.signal(history)?.let{ui.line(performance,ExercisePerformance.message(it),13,accentColor)}
+            }
+        }
 
         fun persist() {
             entry.changed = true
@@ -317,6 +332,23 @@ internal class ExerciseScreens(private val ui: MainActivity) {
                     AlertDialog.Builder(ui).setTitle("Remover a última série?")
                         .setNegativeButton("Cancelar", null).setPositiveButton("Remover") { _, _ -> remove() }.show()
                 } else remove()
+            }
+        }
+        if (!exercise.timed && (old==null||old.rounds.isNotEmpty())) {
+            val feedback=ui.card(page)
+            ui.section(feedback,"Como foi o esforço?")
+            ui.line(feedback,"Opcional · repetições que você estima que ainda conseguiria fazer com boa técnica. A avaliação é salva junto com as séries registradas.",13,mutedColor)
+            val selection=ui.line(feedback,entry.effort?.label?:"Sem avaliação",14,accentColor,bold=true)
+            ui.button(feedback,"Avaliar esforço") {
+                val choices=listOf("Sem avaliação")+ExerciseEffort.entries.map{it.label}
+                AlertDialog.Builder(ui).setTitle("Esforço percebido")
+                    .setSingleChoiceItems(choices.toTypedArray(),entry.effort?.ordinal?.plus(1)?:0){dialog,position->
+                        entry.effort=ExerciseEffort.entries.getOrNull(position-1)
+                        persist()
+                        selection.text=entry.effort?.label?:"Sem avaliação"
+                        dialog.dismiss()
+                        if(entry.effort==ExerciseEffort.PAIN)ui.message("Interrompa o movimento doloroso e procure orientação. Não marque série que não realizou.")
+                    }.setNegativeButton("Cancelar",null).show()
             }
         }
         val navigation = ui.row(page)
@@ -445,4 +477,5 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         })
     }
 }
+
 

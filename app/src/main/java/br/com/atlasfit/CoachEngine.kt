@@ -147,7 +147,7 @@ internal object CoachEngine {
         return catalog.filter{c->
             val id=ExerciseGuides[c.exercise].id
             val outdoorOnly=id in setOf("home_walk","extra_outdoor_bike","extra_jog")
-            equipment.containsAll(c.gear) && (!outdoorOnly || location in listOf("Ar livre","Calistenia ao ar livre")) &&
+            profile.adaptation.performance[c.exercise.name]!=PerformanceSignal.REVIEW && equipment.containsAll(c.gear) && (!outdoorOnly || location in listOf("Ar livre","Calistenia ao ar livre")) &&
                 (!profile.avoidFloor||!c.floor) && (!(profile.lowImpact||profile.age>=65||profile.level==0||profile.adaptation.lowRecovery)||!c.impact) &&
                 c.difficulty<=(if(profile.adaptation.lowRecovery)0 else if(profile.age>=65)profile.level.coerceIn(0,1) else profile.level.coerceIn(0,2)) &&
                 !((location.startsWith("Calistenia"))&&c.gear.any{it !in supports+listOf("Barra fixa","Barra baixa fixa","Barras paralelas")})
@@ -246,11 +246,17 @@ internal object CoachEngine {
         if(p.days.any{d->available(p,d.location).filter{it.group=="Costas"}.all{it.gear.isEmpty()||ExerciseGuides[it.exercise].id=="extra_hang"}})notes.add("Sem resistência de puxada em pelo menos um local: exercícios escapulares não substituem uma remada com carga.")
         if(p.age>=65)notes.add("Proposta inicial conservadora: força, equilíbrio com apoio e cardio tolerável; ajuste à capacidade, não apenas à idade.")
         if(p.adaptation.considerHistory&&p.adaptation.activeDays>0)notes.add("Histórico de 28 dias: ${p.adaptation.activeDays} dias registrados. Entre opções compatíveis, o Coach favorece movimentos já praticados para manter continuidade. Ausência de registro não significa falta de treino.")
+        val review=p.adaptation.performance.filterValues{it==PerformanceSignal.REVIEW}.keys
+        if(review.isNotEmpty())notes.add("Exercícios excluídos da proposta por dor informada na última avaliação recente: "+review.joinToString()+". Não execute movimentos dolorosos sem avaliação; as alternativas não são tratamento.")
+        val hold=p.adaptation.performance.count{it.value==PerformanceSignal.HOLD}
+        val discuss=p.adaptation.performance.count{it.value==PerformanceSignal.DISCUSS}
+        if(hold>0||discuss>0)notes.add("Feedback de esforço: $hold exercício(s) com esforço alto para revisar e $discuss com registros leves equivalentes para discutir progressão. Nenhuma carga foi alterada.")
         if(p.adaptation.lowRecovery)notes.add("Recuperação baixa informada: menos séries, menor complexidade e sem saltos. Se houver dor, mal-estar ou restrição não avaliada, não execute o plano; descanse e procure orientação.")
         if(p.level==0)notes.add("Iniciante ou retorno: técnica, esforço moderado e progressão gradual; não testar cargas máximas.")
         if(sorted.zipWithNext().any{(a,b)->b.offset==a.offset+1})notes.add("Dias consecutivos: o motor tenta alternar grupos. Se houver fadiga ou dor, reprograme o treino.")
         return CoachResult(result,notes.distinct(),uncovered)
     }
 }
+
 
 

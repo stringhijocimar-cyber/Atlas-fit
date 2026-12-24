@@ -28,7 +28,8 @@ internal data class ExerciseDraft(
     val rounds: MutableList<SetEntry> = MutableList(3) { SetEntry() },
     var minutes: String = "",
     var cardioDone: Boolean = false,
-    var changed: Boolean = false
+    var changed: Boolean = false,
+    var effort: ExerciseEffort? = null
 ) {
     fun log(exercise: Exercise, previous: ExerciseLog?): ExerciseLog? {
         if (!changed && previous != null) return previous
@@ -41,11 +42,11 @@ internal data class ExerciseDraft(
         }
         if (results.isEmpty()) return null
         return ExerciseLog(exercise.name, results.mapNotNull(SetResult::load).maxOrNull(),
-            results.size, results.map(SetResult::reps).distinct().singleOrNull(), rounds = results)
+            results.size, results.map(SetResult::reps).distinct().singleOrNull(), rounds = results, effort = effort)
     }
 
     fun json() = JSONObject().put("rounds", JSONArray(rounds.map(SetEntry::json)))
-        .put("minutes", minutes).put("cardio", cardioDone).put("changed", changed)
+        .put("minutes", minutes).put("cardio", cardioDone).put("changed", changed).put("effort", effort?.name)
 
     companion object {
         fun fromLog(previous: ExerciseLog?): ExerciseDraft {
@@ -60,12 +61,12 @@ internal data class ExerciseDraft(
                     SetEntry(previous.reps?.toString().orEmpty(), previous.load?.toString().orEmpty(), true)
                 } else SetEntry()
             }
-            return ExerciseDraft(rounds, cardioDone = true)
+            return ExerciseDraft(rounds, cardioDone = true, effort = previous.effort)
         }
 
         fun fromJson(row: JSONObject) = ExerciseDraft(
             row.optJSONArray("rounds")?.objects().orEmpty().map(SetEntry::fromJson).toMutableList(),
-            row.optString("minutes"), row.optBoolean("cardio"), row.optBoolean("changed")
+            row.optString("minutes"), row.optBoolean("cardio"), row.optBoolean("changed"), ExerciseEffort.parse(row.optString("effort"))
         )
     }
 }
@@ -93,4 +94,5 @@ internal class WorkoutDraft(
 
 internal fun clockText(seconds: Long): String =
     String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+
 
