@@ -9,12 +9,18 @@ internal data class CoachProfile(val age:Int,val goal:Int,val level:Int,val prio
     val days:List<CoachDay>,val equipment:Map<String,Set<String>>,val name:String="",val bio:CoachBio=CoachBio(),val adaptation:CoachAdaptation=CoachAdaptation())
 internal data class CoachBio(val latestDate:String="",val source:String="",val weight:Double?=null,val fat:Double?=null,val lean:Double?=null,
     val leanDerived:Boolean=false,val muscle:Double?=null,val waist:Double?=null,val visceral:Double?=null,val water:Double?=null,
-    val deltaWeight:Double?=null,val deltaFat:Double?=null,val deltaLean:Double?=null,val comparedDate:String="",val deltaMuscle:Double?=null) {
+    val deltaWeight:Double?=null,val deltaFat:Double?=null,val deltaLean:Double?=null,val comparedDate:String="",val deltaMuscle:Double?=null,
+    val ageYears:Double?=null,val heightCm:Double?=null,val waterKg:Double?=null) {
     companion object {
         private fun valid(row:JSONObject,key:String,max:Double=500.0)=row.number(key)?.takeIf{it.isFinite()&&it>0&&it<=max}
+        private fun vendorSource(row:JSONObject):String {
+            val value=row.optString("source").trim()
+            return if(value.equals("Unique Health",true)||value.startsWith("Unique Health · ",true))"Unique Health" else value
+        }
         private fun lean(row:JSONObject):Pair<Double?,Boolean>{
             val w=valid(row,"weight");val recorded=valid(row,"leanKg")?.takeIf{w==null||it<=w}
             if(recorded!=null)return recorded to false
+            if(vendorSource(row)=="Unique Health")return null to false
             val fat=valid(row,"fat",100.0)?.takeIf{it<100}
             return if(w!=null&&fat!=null)(w*(1-fat/100)) to true else null to false
         }
@@ -22,7 +28,8 @@ internal data class CoachBio(val latestDate:String="",val source:String="",val w
             val ordered=rows.filter{it.optString("date").localDate()?.let{d->d<=today}==true}.sortedBy{it.optString("date")}
             val last=ordered.lastOrNull{row->listOf("weight","fat","leanKg","skeletalKg","waist","water","visceralLevel").any{valid(row,it)!=null}}?:return CoachBio()
             val source=last.optString("source").trim()
-            val prior=ordered.lastOrNull{it.optString("date")<last.optString("date")&&source.isNotBlank()&&it.optString("source").trim().equals(source,true)}
+            val vendor=vendorSource(last)
+            val prior=ordered.lastOrNull{it.optString("date")<last.optString("date")&&vendor.isNotBlank()&&vendorSource(it).equals(vendor,true)}
             fun delta(key:String,max:Double=500.0):Double? {
                 val a=valid(last,key,max);val b=prior?.let{valid(it,key,max)}
                 return if(a!=null&&b!=null)a-b else null
@@ -32,7 +39,8 @@ internal data class CoachBio(val latestDate:String="",val source:String="",val w
             val dl=if(l!=null&&old?.first!=null&&old.second==derived)l-old.first!! else null
             return CoachBio(last.optString("date"),source,valid(last,"weight"),valid(last,"fat",100.0),l,derived,
                 valid(last,"skeletalKg"),valid(last,"waist"),valid(last,"visceralLevel"),valid(last,"water",100.0)?.takeIf{last.optString("waterUnit","%")=="%"},
-                delta("weight"),delta("fat",100.0),dl,prior?.optString("date").orEmpty(),delta("skeletalKg"))
+                delta("weight"),delta("fat",100.0),dl,prior?.optString("date").orEmpty(),delta("skeletalKg"),
+                valid(last,"ageYears",120.0)?.takeIf{it>=18},valid(last,"heightCm",250.0),valid(last,"waterKg",200.0))
         }
     }
 }
@@ -176,4 +184,5 @@ internal object CoachEngine {
         return CoachResult(result,notes.distinct(),uncovered)
     }
 }
+
 

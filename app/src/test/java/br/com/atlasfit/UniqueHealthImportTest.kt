@@ -56,4 +56,16 @@ class UniqueHealthImportTest {
         assertFalse(result.rows.single().has("muscle"))
         assertEquals(11.4,result.rows.single().getDouble("fatKg"),0.001)
     }
+    @Test fun coachUsesOnlyPresentVendorMetricsAndRecognizesSameDevice() {
+        val old = org.json.JSONObject().put("date","2025-11-14").put("source","Unique Health · 06:28").put("weight",77.1)
+        val current = org.json.JSONObject().put("date","2025-11-15").put("source","Unique Health · 08:12").put("weight",76.4)
+            .put("fat",17.3).put("waterKg",45.0).put("heightCm",175.0).put("ageYears",42.0)
+        val bio=CoachBio.from(listOf(old,current),LocalDate.of(2025,11,20))
+        assertEquals("2025-11-14",bio.comparedDate)
+        assertEquals(-0.7,bio.deltaWeight!!,0.0001)
+        assertNull(bio.deltaFat)
+        assertNull(bio.lean)
+        assertEquals(45.0,bio.waterKg!!,0.0001)
+        assertEquals(42.0,bio.ageYears!!,0.0001)
+    }
 }

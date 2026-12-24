@@ -83,7 +83,7 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         val values=listOf("Peso" to bio.weight?.let{"${fmt(it)} kg"},"Gordura corporal" to bio.fat?.let{"${fmt(it)}%"},
             (if(bio.leanDerived)"Massa livre de gordura (calculada)" else "Massa livre de gordura") to bio.lean?.let{"${fmt(it)} kg"},
             "Músculo esquelético" to bio.muscle?.let{"${fmt(it)} kg"},"Cintura" to bio.waist?.let{"${fmt(it)} cm"},
-            "Água corporal" to bio.water?.let{"${fmt(it)}%"},"Nível visceral (escala do aparelho)" to bio.visceral?.let{fmt(it)})
+            "Água corporal" to (bio.water?.let{"${fmt(it)}%"}?:bio.waterKg?.let{"${fmt(it)} kg"}),"Nível visceral (escala do aparelho)" to bio.visceral?.let{fmt(it)})
         values.forEach{(label,value)->if(value!=null)ui.line(parent,"$label · $value",13)}
         if(bio.comparedDate.isNotBlank()){
             ui.line(parent,"Comparação com ${bio.comparedDate.localDate()?.br()} · mesma origem registrada",12,accentColor,bold=true)
@@ -101,14 +101,14 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         val bio=CoachBio.from(ui.store.assessments(),LocalDate.now())
         val basics=ui.card(page,highlighted=true)
         ui.section(basics,"Seu perfil")
-        val age=ui.field(basics,"Idade em anos (18+)",old.optString("age").takeIf{it!="0"}.orEmpty(),decimals=false)
+        val age=ui.field(basics,"Idade em anos (18+)",old.optString("age").takeIf{it!="0"&&it.isNotBlank()}?:bio.ageYears?.toInt()?.toString().orEmpty(),decimals=false)
         val measures=ui.row(basics)
-        val height=ui.field(measures,"Altura (cm) · opcional",old.optString("height"),weighted=true)
+        val height=ui.field(measures,"Altura (cm) · opcional",old.optString("height").takeIf{it.isNotBlank()}?:bio.heightCm?.br().orEmpty(),weighted=true)
         val weight=ui.field(measures,"Peso (kg) · opcional",old.number("weight")?.br()?:bio.weight?.br().orEmpty(),weighted=true)
         val level=select(basics,"Experiência",listOf("Iniciante / retorno","Intermediário","Experiente"),old.optInt("level"))
         val goal=select(basics,"Objetivo principal",goals,old.optInt("goal"))
         val priority=select(basics,"Grupo prioritário",priorities,old.optInt("priority"))
-        ui.line(basics,"Objetivos e experiência orientam a seleção e as séries; idade ajuda a definir uma progressão inicial conservadora, sem definir sua capacidade sozinha.",12,mutedColor)
+        ui.line(basics,"Confira idade e altura sugeridas pelo laudo, quando disponíveis. Objetivos, experiência e idade orientam a progressão inicial.",12,mutedColor)
         val bioCard=ui.card(page)
         ui.section(bioCard,"Composição corporal")
         bioDetails(bioCard,bio)
@@ -346,4 +346,5 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         ui.button(page,"Alterar preferências",action=::show)
     }
 }
+
 
