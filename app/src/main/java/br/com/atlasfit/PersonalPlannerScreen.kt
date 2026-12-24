@@ -121,13 +121,13 @@ internal class PersonalPlannerScreen(private val ui:MainActivity) {
         val suggestion=CoachBodyComposition.regional(bio)
         val regional=if(suggestion!=null){
             ui.line(bioCard,"Proporções musculares do aparelho · ${suggestion.proportions.entries.joinToString(" · "){(k,v)->"$k: ${fmt(v)}%"}}",13)
-            ui.line(bioCard,"Possível preferência: ${suggestion.label}. É uma observação relativa do aparelho, não diagnóstico. Só será usada com foco Equilibrado e sua confirmação.",12,mutedColor)
+            ui.line(bioCard,"Possível preferência: ${suggestion.label}. É uma observação relativa do aparelho, não diagnóstico. O critério de contraste é conservador e não clínico; só será usado com foco Equilibrado e sua confirmação.",12,mutedColor)
             check(bioCard,"Aceitar preferência regional sugerida",old.optBoolean("regionalFromBio",false)&&useBio.isChecked).apply{
                 isEnabled=useBio.isChecked
                 useBio.setOnCheckedChangeListener{_,checked->isEnabled=checked;if(!checked)isChecked=false}
             }
         }else{
-            if(bio.compositionAvailable()&&bio.recent)ui.line(bioCard,"Sem uma diferença regional expressiva nos dados disponíveis; mantenha a estratégia equilibrada ou escolha seu foco.",12,mutedColor)
+            if(bio.compositionAvailable()&&bio.recent)ui.line(bioCard,"Segmentos incompletos ou sem contraste suficiente para sugerir preferência; escolha seu foco se desejar.",12,mutedColor)
             null
         }
         ui.button(bioCard,"Registrar ou consultar bioimpedância"){ui.openBio()}
