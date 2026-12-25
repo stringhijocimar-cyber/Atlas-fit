@@ -276,6 +276,62 @@ class AtlasFitTest {
         assertEquals(61.8,result.number("muscle"))
     }
 
+    @Test fun weeklyAdjustmentProtectsTodayFrozenSlotsDraftsAndEarlierPlans(){
+        val start=LocalDate.of(2026,1,5)
+        val today=start.plusWeeks(1)
+        val name=Workout.A.exercises.first().name
+        val sheet=RoutineSheet("Treino","Academia",30,listOf(PersonalItem(name,"2 séries de 8–12 repetições · sem falha","",5)),CoachEngine.catalog.first{it.exercise.name==name}.gear)
+        val dates=listOf(start,start.plusDays(2),today,today.plusDays(2),today.plusDays(4))
+        val profile=JSONObject().put("start",start.toString()).put("weeks",4).put("appliedDates",org.json.JSONArray(dates.map{it.toString()}))
+        val raw=mutableMapOf("personalProfile" to profile.toString(),"personalPlans" to JSONObject(dates.associate{it.toString() to sheet.json()}).toString(),
+            "scheduleOverrides" to JSONObject(dates.associate{it.toString() to "PERSONAL"}).toString(),
+            "routineSnapshots" to JSONObject().put("${today.plusDays(2)}:PERSONAL:true",sheet.json()).toString())
+        val store=TrainingStore(preferences(raw))
+        val context=store.reviewContext(today)!!
+        assertEquals(listOf(today.plusDays(4)),context.future.map{it.date})
+        val proposal=CoachPeriodization.propose(context,2,false)
+        val slot=Session(today.plusDays(4),Workout.PERSONAL,true)
+        store.saveDraft(slot,WorkoutDraft())
+        assertEquals(null,store.applyCoachReview(proposal,today))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(slot.date,name))
+        raw.remove("draft:${slot.date}:PERSONAL:true")
+        val fresh=CoachPeriodization.propose(store.reviewContext(today)!!,2,false)
+        assertEquals(1,store.applyCoachReview(fresh,today))
+        assertTrue(store.personalPrescription(slot.date,name)!!.startsWith("1 série de"))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(today,name))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(start,name))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(today.plusDays(2),name))
+        assertTrue(store.hasCoachReview(context.window))
+        assertEquals(1,store.coachReviews().size)
+        assertEquals(null,store.applyCoachReview(fresh,today))
+    }
+
+    private fun RoutineSheet.prescriptionForTest()=items.single().prescription
+
+    @Test fun weeklyExtensionOnlySchedulesFreeFutureDaysAndRestPreservesOverrides(){
+        val start=LocalDate.of(2026,1,5)
+        val today=start.plusWeeks(1)
+        val name=Workout.A.exercises.first().name
+        val sheet=RoutineSheet("Treino","Academia",30,listOf(PersonalItem(name,"2 séries de 8–12 repetições · sem falha","",5)),CoachEngine.catalog.first{it.exercise.name==name}.gear)
+        val dates=listOf(start,start.plusDays(2),start.plusDays(4))
+        val manual=today.plusDays(4)
+        val profile=JSONObject().put("start",start.toString()).put("weeks",1).put("appliedDates",org.json.JSONArray(dates.map{it.toString()}))
+        val raw=mutableMapOf("personalProfile" to profile.toString(),"personalPlans" to JSONObject(dates.associate{it.toString() to sheet.json()}).toString(),
+            "scheduleOverrides" to JSONObject(dates.associate{it.toString() to "PERSONAL"}).put(manual.toString(),"B").toString())
+        val store=TrainingStore(preferences(raw))
+        val context=store.reviewContext(today)!!
+        assertTrue(context.window.extension)
+        assertEquals(listOf(today.plusDays(2)),context.future.map{it.date})
+        assertFalse(context.extensionRest.contains(manual))
+        val proposal=CoachPeriodization.propose(context,1,false)
+        assertEquals(1,store.applyCoachReview(proposal,today))
+        assertEquals(Workout.PERSONAL,store.planned(today.plusDays(2)))
+        assertEquals(Workout.B,store.planned(manual))
+        assertEquals(null,store.planned(today.plusDays(1)))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(start,name))
+        assertEquals(4,store.objectPref("personalProfile").optJSONArray("appliedDates")!!.length())
+    }
+
     private fun preferences(data: MutableMap<String, String>): SharedPreferences {
         fun editor(): SharedPreferences.Editor = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)

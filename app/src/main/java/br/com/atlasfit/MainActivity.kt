@@ -45,6 +45,8 @@ class MainActivity : Activity() {
     private val control by lazy { ControlScreen(this) }
     private val insights by lazy { InsightsScreen(this) }
     private val planner by lazy { PersonalPlannerScreen(this) }
+    private val periodization by lazy { CoachReviewScreen(this) }
+    internal fun openPeriodization(){periodization.show()}
     private val analytics by lazy { StronghiReport(this) }
     private val fuel by lazy { StronghiEducation(this) }
     internal fun openCoach() { planner.show() }
@@ -84,6 +86,7 @@ class MainActivity : Activity() {
             "planner" -> planner.show()
             "settings" -> settings()
             "confirmedPlan" -> confirmedPlan()
+            "periodization" -> periodization.show()
             "mySheets","sheetEditor" -> home()
             "analytics" -> analytics.show()
             "fuel" -> fuel.show()
@@ -139,7 +142,7 @@ class MainActivity : Activity() {
         val selected = when (page) {
             "workout", "exercise" -> "home"
             "guide", "library", "session", "report", "mySheets", "sheetEditor" -> "home"
-            "planner", "confirmedPlan" -> "settings"
+            "planner", "confirmedPlan", "periodization" -> "settings"
             "bioForm" -> "bio"
             "dailyControl" -> "control"
             "insights", "photos", "analytics", "fuel" -> "dashboard"
@@ -181,7 +184,7 @@ class MainActivity : Activity() {
         })
         setContentView(shell)
         val mast = row(content).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (page in setOf("workout", "exercise", "guide", "session", "bioForm", "dailyControl", "insights", "photos","sheetEditor","confirmedPlan","mySheets","planner") && onBack != null) {
+        if (page in setOf("workout", "exercise", "guide", "session", "bioForm", "dailyControl", "insights", "photos","sheetEditor","confirmedPlan","mySheets","planner","periodization") && onBack != null) {
             button(mast, "Voltar", compact = true, action = onBack).contentDescription = "Voltar"
         }
         val brand = BrandMark(this).apply {
@@ -218,6 +221,17 @@ class MainActivity : Activity() {
         val actions=row(hero)
         button(actions,"Treinar",weighted=true,primary=true,action=::home)
         button(actions,"Registrar dia",weighted=true,action=control::registerToday)
+        val reviewProfile=store.objectPref("personalProfile")
+        val anchor=reviewProfile.optString("start").localDate()
+        if(anchor!=null&&reviewProfile.optJSONArray("appliedDates")!=null){
+            val week=ReviewWindow.from(reviewProfile,today)
+            val review=card(page)
+            line(review,"Coach · periodização adaptativa",18,bold=true)
+            line(review,when{week==null->"Primeira revisão a partir de ${anchor.plusWeeks(1).br()}"
+                store.hasCoachReview(week)->"Semana ${week.number} revisada"
+                else->"Semana ${week.number} encerrada · reavaliação disponível"},13,accentColor)
+            button(review,"Revisão semanal",primary=week!=null&&!store.hasCoachReview(week),action=periodization::show)
+        }
         val libraryCard=card(page,highlighted=true)
         line(libraryCard,"Biblioteca de exercícios",21,bold=true)
         line(libraryCard,"${ExerciseGuides.exercises.size} exercícios · academia, calistenia e mobilidade",13,mutedColor)
@@ -360,6 +374,7 @@ class MainActivity : Activity() {
         button(c,"Avaliação e plano personalizado",primary=true,action=planner::show)
         val profile=store.objectPref("personalProfile")
         if(profile.has("roadmap"))button(c,"Plano confirmado · justificativa e metas",action=::confirmedPlan)
+        button(c,"Periodização · revisão semanal",action=periodization::show)
         val ai=card(page)
         section(ai,"IA conectada (opcional)")
         line(ai,"O Coach local funciona offline. Para refinamento generativo, informe o endereço do gateway próprio. O token é solicitado somente no momento da consulta.",13,mutedColor)
@@ -401,7 +416,8 @@ class MainActivity : Activity() {
         CoachRoadmap.show(this,page,roadmap)
         line(page,"A justificativa reflete a proposta confirmada. Edições manuais das fichas podem alterar a cobertura; revise no Coach.",12,mutedColor)
         button(page,"Ver fichas do bloco",primary=true,action=::mySheets)
-        button(page,"Reavaliar e atualizar plano",action=planner::show)
+        button(page,"Revisão semanal · ajustes adaptativos",primary=true,action=periodization::show)
+        button(page,"Alterar objetivo e preferências",action=planner::show)
     }
 
     private fun calendar() {

@@ -49,3 +49,12 @@ Anotar modelo, Android, resultado Aprovado/Ajustar/Bloqueado e observação por 
 - Importar novamente a mesma pesagem identificada por origem/data/horário e verificar que somente campos ausentes são complementados; não substituir valores originais. Zeros de composição que representam ausência não devem aparecer como medição.
 - Verificar exclusão do registro legado e ausência de reaparecimento por espelho; conflito de edição com data/origem existente não deve apagar outra avaliação.
 - Instalar candidata independente, importar backup, validar em telefone e conferir telas estreitas/acessibilidade.
+
+## 5.1.3 — periodização adaptativa (revisão semanal local)
+- Confirmar plano de 1 ou 4 semanas; conferir aviso na tela inicial e em Ajustes → Periodização. Antes de fechar os primeiros sete dias não deve haver proposta.
+- Registrar exercícios, séries e esforço durante a semana. Ao fechar uma semana, verificar total previsto, fichas com registro, fichas com todos os exercícios registrados, minutos e feedback; ausência de dados não deve contar como concluído.
+- Recuperação boa e dois registros de séries comparáveis com esforço leve: no máximo um exercício pode receber uma meta de +1 repetição dentro da faixa existente, sem alterar carga; falta de dados, ambientes diferentes, recuperação normal ou técnica não confirmada bloqueiam aumento.
+- Recuperação baixa ou esforço alto: conferir redução estruturada de séries ou minutos, ou aviso para rever manualmente. Dor registrada: retirada preventiva do movimento, sem substituição terapêutica. Se ficha ficar vazia, sugerir descanso.
+- Revisar antes/depois e cancelar; verificar que nada mudou. Confirmar, verificar só datas futuras livres, não modificar hoje, sessões, rascunhos, snapshots ou overrides conflitantes.
+- Encerrar bloco de uma semana: proposta de renovação de uma semana alinhada aos dias da ficha anterior; preservar datas com alterações explícitas. Conferir histórico de revisão e backup/restore; não aplicar duas vezes a mesma revisão.
+- Comparar bioimpedância somente quando consentida e disponível; não aumentar intensidade devido apenas à composição corporal. Testar no celular; a revisão é manual dentro do app, não notificação em segundo plano.

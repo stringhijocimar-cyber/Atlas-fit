@@ -253,9 +253,86 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
             count++
         }
         if(scheduled.isEmpty())return 0
-        val confirmed=JSONObject(profile.toString()).put("confirmedAt",LocalDate.now().toString()).put("appliedDates",JSONArray(scheduled))
+        val confirmed=JSONObject(profile.toString()).put("confirmedAt",LocalDate.now().toString()).put("coachCycleId",java.util.UUID.randomUUID().toString()).put("appliedDates",JSONArray(scheduled))
         return if(prefs.edit().putString("personalPlans",snapshots.toString()).putString("scheduleOverrides",agenda.toString()).putString("personalProfile",confirmed.toString()).commit()) count else null
     }
+    private fun reviewProtected(date:LocalDate,logged:Set<LocalDate>,frozen:JSONObject):Boolean =
+        date in logged || frozen.keys().asSequence().any{it.startsWith("$date:")} ||
+            Workout.entries.any{w->listOf(true,false).any{full->prefs.getString(draftKey(Session(date,w,full)),null)!=null}}
+
+    fun reviewContext(today:LocalDate=LocalDate.now()):ReviewContext? {
+        val profile=objectPref("personalProfile")
+        val window=ReviewWindow.from(profile,today)?:return null
+        val applied=profile.optJSONArray("appliedDates")?.let{a->(0 until a.length()).mapNotNull{a.optString(it).localDate()}.toSet()}.orEmpty()
+        val plans=objectPref("personalPlans")
+        val agenda=objectPref("scheduleOverrides")
+        val frozen=objectPref("routineSnapshots")
+        val allSessions=sessions()
+        val logged=allSessions.map{it.date}.toSet()
+        val past=applied.filter{it<=window.end&&it>=window.end.minusDays(27)&&planned(it)==Workout.PERSONAL}
+            .sorted().mapNotNull{date->
+                val raw=frozen.optJSONObject(slotPlanKey(Session(date,Workout.PERSONAL,true)))?:plans.optJSONObject(date.toString())
+                raw?.let{RoutineSheet.fromJson(it,profile.optInt("minutes",30),"Casa")}?.let{DatedRoutine(date,it)}
+            }
+        val future=mutableListOf<ReviewSlot>();val rest=mutableListOf<LocalDate>()
+        var skipped=0
+        val previous=if(window.extension)past.filter{it.date in window.start..window.end}.associateBy{java.time.temporal.ChronoUnit.DAYS.between(window.start,it.date).toInt()}else emptyMap()
+        for(offset in 0..6){
+            val date=window.target.plusDays(offset.toLong());val key=date.toString()
+            val raw=plans.optJSONObject(key)
+            val override=agenda.optString(key).takeIf{agenda.has(key)}
+            val existing=if(window.extension)previous[offset]?.sheet else if(date in applied&&planned(date)==Workout.PERSONAL)
+                raw?.let{RoutineSheet.fromJson(it,profile.optInt("minutes",30),"Casa")} else null
+            val locked=date<=today||reviewProtected(date,logged,frozen)
+            if(existing!=null){
+                if(locked||!existing.valid()||window.extension&&(raw!=null||override!=null)){skipped++;continue}
+                future.add(ReviewSlot(date,existing,raw?.toString(),override))
+            }else if(window.extension&&offset !in previous&&date>today&&!locked&&raw==null&&override==null)rest.add(date)
+        }
+        return ReviewContext(window,today,profile,past,future,rest,skipped,allSessions,
+            if(profile.optBoolean("useBio",false))CoachBio.from(assessments(),today)else CoachBio())
+    }
+
+    fun coachReviews():List<JSONObject> = objectPref("coachReviews").let{obj->obj.keys().asSequence().mapNotNull{obj.optJSONObject(it)}.sortedByDescending{it.optString("acceptedAt")+it.optString("start")}.toList()}
+    fun hasCoachReview(window:ReviewWindow):Boolean=objectPref("coachReviews").has(window.id)
+
+    /** Apply a reviewed week atomically and only to unchanged, future, unlocked dates. */
+    fun applyCoachReview(proposal:ReviewProposal,today:LocalDate=LocalDate.now()):Int? {
+        val context=proposal.context
+        if(context.today!=today||context.future.isEmpty()||hasCoachReview(context.window))return null
+        val current=reviewContext(today)?:return null
+        if(current.window!=context.window||current.profile.toString()!=context.profile.toString()||
+            current.future!=context.future||current.extensionRest!=context.extensionRest||current.past!=context.past||
+            current.sessions!=context.sessions||current.bio!=context.bio)return null
+        if(proposal.changes.map{it.slot}!=context.future.sortedBy{it.date})return null
+        if(proposal.changes.any{change->change.after?.let{sheet->
+                !sheet.valid()||sheet.location!=change.slot.sheet.location||sheet.equipment!=change.slot.sheet.equipment||
+                    sheet.title!=change.slot.sheet.title||sheet.targetMinutes!=change.slot.sheet.targetMinutes||
+                    sheet.estimate>change.slot.sheet.estimate||sheet.items.any{item->change.slot.sheet.items.none{it.name==item.name}}
+            }==true})return null
+        val plans=objectPref("personalPlans");val agenda=objectPref("scheduleOverrides")
+        val profile=JSONObject(current.profile.toString());val reviews=objectPref("coachReviews")
+        val ids=profile.optJSONArray("appliedDates")?.let{a->(0 until a.length()).map{a.optString(it)}.toMutableSet()}?:mutableSetOf()
+        var count=0
+        for(change in proposal.changes){
+            val key=change.slot.date.toString()
+            if(change.after==null){
+                agenda.put(key,"REST")
+                count++
+            }else if(context.window.extension||change.after!=change.slot.sheet){
+                plans.put(key,change.after.json());agenda.put(key,"PERSONAL")
+                ids.add(key);count++
+            }
+        }
+        for(date in context.extensionRest){
+            agenda.put(date.toString(),"REST")
+        }
+        profile.put("appliedDates",JSONArray(ids.sorted())).put("lastReviewDate",today.toString())
+        reviews.put(context.window.id,proposal.json())
+        return if(prefs.edit().putString("personalPlans",plans.toString()).putString("scheduleOverrides",agenda.toString())
+            .putString("personalProfile",profile.toString()).putString("coachReviews",reviews.toString()).commit())count else null
+    }
+
     fun planned(date: LocalDate): Workout? {
         val override = objectPref("scheduleOverrides").optString(date.toString())
         return if (override == "REST") null else if (override == "PERSONAL" && personalPlan(date) == null) null else Workout.entries.find { it.name == override } ?: TrainingPlan.planned(date)
@@ -270,7 +347,7 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
         val editor = prefs.edit()
         var count = 0
         val arrays = setOf("sessions", "bio", "dailyControl")
-        val objects = setOf("controlGoals", "scheduleOverrides", "personalPlans", "personalProfile", "workoutNames", "routineTemplates", "routineSnapshots", "coachSettings")
+        val objects = setOf("controlGoals", "scheduleOverrides", "personalPlans", "personalProfile", "workoutNames", "routineTemplates", "routineSnapshots", "coachSettings", "coachReviews")
         for (key in backup.keys()) {
             val incoming = backup.opt(key) as? String ?: continue
             if (key !in arrays && key !in objects && key !in setOf("last","weight","waist") &&
