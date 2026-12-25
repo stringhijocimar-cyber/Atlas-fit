@@ -207,6 +207,75 @@ class AtlasFitTest {
         assertTrue(CoachEngine.available(p,"Academia").none{it.exercise.name==name})
     }
 
+    @Test fun bioSelectionImportsOnlyChosenRowsAndConfirmedFields() {
+        val store=TrainingStore(preferences(mutableMapOf()))
+        val first=JSONObject("""{"date":"2026-12-19","source":"Unique Health · 05:56","weight":81.9,"fat":19,"muscle":61.8,"muscleUnit":"kg"}""")
+        val second=JSONObject("""{"date":"2026-12-19","source":"Unique Health · 22:19","weight":82.1,"fat":0,"muscle":0,"muscleUnit":"kg"}""")
+        val state=BioRecordSelection(BioRecordTools.newestFirst(listOf(first,second)))
+        assertEquals(0,state.count)
+        state.selectAll()
+        assertEquals(2,state.count)
+        state.clear()
+        assertTrue(state.selectedRows().isEmpty())
+        assertEquals("22:19",BioRecordTools.time(state.rows[0]))
+        val amended=JSONObject(state.rows[1].toString()).apply{remove("muscle");remove("muscleUnit");remove("fat")}
+        state.update(1,amended)
+        state.select(1,true)
+        assertEquals(1,store.importAssessments(state.selectedRows()))
+        val saved=store.assessments().single()
+        assertEquals(81.9,saved.number("weight"))
+        assertTrue(saved.isNull("fat")&&saved.isNull("muscle")&&saved.isNull("muscleUnit"))
+        assertEquals(1,store.importAssessments(listOf(first)))
+        assertEquals(61.8,store.assessments().single().number("muscle"))
+        assertEquals(1,store.importAssessments(listOf(second)))
+        val newest=store.assessments().last()
+        assertEquals("22:19",BioRecordTools.time(newest))
+        assertTrue(newest.isNull("fat")&&newest.isNull("muscle")&&newest.isNull("muscleUnit"))
+        assertEquals("Unique Health",BioRecordTools.source(newest))
+    }
+
+    @Test fun bioBatchDeleteUsesExactMeasurementsAndPreservesOtherData() {
+        val raw=mutableMapOf("sessions" to """[{"date":"2026-12-19","sheet":"A","full":true}]""","controlGoals" to """{"weight":82}""",
+            "last" to "18/12/2026","weight" to "82","waist" to "90")
+        val store=TrainingStore(preferences(raw))
+        val rows=listOf(
+            JSONObject("""{"date":"2026-12-19","source":"Unique Health · 05:56","weight":81.9}"""),
+            JSONObject("""{"date":"2026-12-19","source":"Unique Health · 22:19","weight":82.1}"""),
+            JSONObject("""{"date":"2026-12-18","source":"Registro de medidas anterior","weight":82,"waist":90}"""))
+        assertEquals(3,store.importAssessments(rows))
+        assertEquals(3,store.assessments().size)
+        val selected=store.assessments().filter{it.optString("source") in listOf("Unique Health · 05:56","Registro de medidas anterior")}
+        assertEquals(null,store.deleteAssessments(selected+JSONObject("""{"date":"2026-12-20","weight":90}""")))
+        assertEquals(3,store.assessments().size)
+        assertEquals(2,store.deleteAssessments(selected))
+        assertEquals(1,store.assessments().size)
+        assertEquals("Unique Health · 22:19",store.assessments().single().optString("source"))
+        assertEquals(null,store.legacyMeasures())
+        assertEquals(1,store.sessions().size)
+        assertEquals(82.0,store.controlGoals().number("weight"))
+        assertEquals(0,store.deleteAssessments(emptyList()))
+    }
+
+    @Test fun bioEditCollisionDoesNotDeleteOtherMeasurementAndZeroCanBeComplemented() {
+        val raw=mutableMapOf("bio" to """[{"date":"2026-12-19","source":"Excel · 06:05:13","weight":82,"fat":0,"muscle":0,"muscleUnit":"%"},
+        {"date":"2026-12-19","source":"Excel · 20:15:20","weight":81.5}]""")
+        val store=TrainingStore(preferences(raw))
+        val a=store.assessments().first()
+        val b=store.assessments().last()
+        assertEquals("06:05:13",BioRecordTools.time(a))
+        assertEquals(null,BioRecordTools.value(a,"muscle"))
+        assertEquals(false,store.saveAssessment(JSONObject(a.toString()).put("source",b.optString("source")),a))
+        assertEquals(2,store.assessments().size)
+        val next=JSONObject("""{"date":"2026-12-19","source":"Excel · 06:05:13","weight":88,"fat":19,"muscle":61.8,"muscleUnit":"kg"}""")
+        assertEquals(1,store.importAssessments(listOf(next)))
+        assertEquals(0,store.importAssessments(listOf(next)))
+        val result=store.assessments().first()
+        assertEquals(82.0,result.number("weight"))
+        assertEquals(19.0,result.number("fat"))
+        assertEquals("kg",result.optString("muscleUnit"))
+        assertEquals(61.8,result.number("muscle"))
+    }
+
     private fun preferences(data: MutableMap<String, String>): SharedPreferences {
         fun editor(): SharedPreferences.Editor = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)

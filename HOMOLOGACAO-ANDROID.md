@@ -40,3 +40,12 @@ Anotar modelo, Android, resultado Aprovado/Ajustar/Bloqueado e observação por 
 - Dor na última avaliação recente: não repetir movimento doloroso; gerar nova ficha com histórico ligado e verificar exclusão do exercício, mesmo após registro sem avaliação; conferir justificativa e cobertura parcial. Feedback é salvo junto de séries realizadas, não é registro clínico.
 - Esforço alto: revisar recuperação e técnica; histórico desligado: Coach não usa sinais. Verificar modo local e lista elegível para IA opcional.
 - Confirmar instalação isolada da versão 5.1.1; importar backup se desejar migrar. Homologação física ainda necessária.
+
+## 5.1.2 — seleção e gestão de avaliações
+- Importar Excel/PDF/imagem/JSON com mais de um registro; confirmar que nenhum é gravado antes da seleção e confirmação.
+- Selecionar todos, limpar, escolher avaliações em páginas distintas; abrir uma e desmarcar campos (incluindo unidades associadas), corrigir data e valores, voltar sem alterar ou confirmar. Importar apenas o conjunto escolhido. Cancelar deve manter histórico inalterado.
+- Conferir histórico por data/horário com três indicadores e travessão quando não medidos; tocar cartão para detalhes completos; gráficos continuam acessíveis.
+- Escolher múltiplos registros, cancelar exclusão, depois confirmar; verificar que avaliações não marcadas, inclusive outra hora no mesmo dia, e todos os treinos/metas permanecem.
+- Importar novamente a mesma pesagem identificada por origem/data/horário e verificar que somente campos ausentes são complementados; não substituir valores originais. Zeros de composição que representam ausência não devem aparecer como medição.
+- Verificar exclusão do registro legado e ausência de reaparecimento por espelho; conflito de edição com data/origem existente não deve apagar outra avaliação.
+- Instalar candidata independente, importar backup, validar em telefone e conferir telas estreitas/acessibilidade.

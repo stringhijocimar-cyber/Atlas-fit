@@ -83,35 +83,63 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
     fun assessments(): List<JSONObject> {
         val rows = records("bio").filter { it.optString("date").localDate() != null }
         val old = legacyMeasures()?.takeUnless { legacy -> rows.any { sameAssessment(it, legacy) } }
-        return (rows + listOfNotNull(old)).sortedBy { it.optString("date") }
+        return (rows + listOfNotNull(old)).sortedWith(compareBy<JSONObject>{it.optString("date")}.thenBy{BioRecordTools.time(it).orEmpty()})
     }
 
     fun saveAssessment(assessment: JSONObject, previous: JSONObject?): Boolean {
-        val rows = records("bio").filterNot { row ->
-            row.toString() == previous?.toString() || sameAssessment(row, assessment)
-        }
-        val editor = prefs.edit().putString("bio", JSONArray(rows + assessment).toString())
-        if (previous != null && legacyMeasures()?.toString() == previous.toString()) {
-            editor.remove("last").remove("weight").remove("waist")
-        }
+        val rows=records("bio").toMutableList()
+        val legacy=legacyMeasures()
+        val oldIndex=previous?.let{snapshot->rows.indexOfFirst{it.toString()==snapshot.toString()}}?:-1
+        val editingLegacy=previous!=null&&oldIndex<0&&legacy?.toString()==previous.toString()
+        if(previous!=null&&oldIndex<0&&!editingLegacy)return false
+        if(rows.indices.any{it!=oldIndex&&sameAssessment(rows[it],assessment)})return false
+        if(legacy!=null&&!editingLegacy&&sameAssessment(legacy,assessment)&&
+            (oldIndex<0||!sameAssessment(legacy,rows[oldIndex])))return false
+        val removeLegacy=editingLegacy||(oldIndex>=0&&legacy!=null&&sameAssessment(legacy,rows[oldIndex]))
+        if(oldIndex>=0)rows[oldIndex]=assessment else rows.add(assessment)
+        val editor=prefs.edit().putString("bio",JSONArray(rows).toString())
+        if(removeLegacy)editor.remove("last").remove("weight").remove("waist")
         return editor.commit()
+    }
+
+    /** Delete exact snapshots in one commit. Never delete all measurements from the same date. */
+    fun deleteAssessments(selected: List<JSONObject>): Int? {
+        if (selected.isEmpty()) return 0
+        val rows = records("bio").toMutableList()
+        val legacy = legacyMeasures()
+        var removeLegacy = false
+        for (entry in selected) {
+            val match = rows.indexOfFirst { it.toString() == entry.toString() }
+            if (match >= 0) {
+                val removed = rows.removeAt(match)
+                // A legacy mirror hidden by this record must not reappear after deletion.
+                if (legacy != null && sameAssessment(legacy, removed)) removeLegacy = true
+            } else if (!removeLegacy && legacy?.toString() == entry.toString()) {
+                removeLegacy = true
+            } else return null // stale selection: no write, ask the user to refresh
+        }
+        val editor = prefs.edit().putString("bio", JSONArray(rows).toString())
+        if (removeLegacy) editor.remove("last").remove("weight").remove("waist")
+        return if (editor.commit()) selected.size else null
     }
 
     fun importAssessments(incoming: List<JSONObject>): Int? {
         val rows = records("bio").toMutableList()
         var added = 0
-        for (assessment in incoming) {
-            val source = assessment.optString("source")
+        for (candidate in incoming) {
+            val assessment = BioRecordTools.withoutPlaceholders(candidate)
+            if (assessment.keys().asSequence().none { it !in setOf("date","source") && !it.endsWith("Unit") && assessment.number(it)!=null }) continue
             val match = rows.indexOfFirst { sameAssessment(it, assessment) }
-            if (match >= 0 && Regex("^Unique Health · [0-2][0-9]:[0-5][0-9]$").matches(source)) {
+            if (match >= 0 && BioRecordTools.time(assessment)!=null) {
                 val existing = rows[match]
                 val merged = JSONObject(existing.toString())
                 var changed = false
                 for (key in assessment.keys().asSequence()) {
-                    if (key in setOf("date", "source") || key.endsWith("Unit") || existing.has(key) || assessment.isNull(key)) continue
+                    val missing=existing.isNull(key)||existing.number(key)?.let{BioRecordTools.placeholder(key,it)}==true
+                    if (key in setOf("date", "source") || key.endsWith("Unit") || !missing || assessment.isNull(key)) continue
                     val value = assessment.number(key) ?: continue
                     merged.put(key, value)
-                    if (assessment.has(key+"Unit")) merged.put(key+"Unit", assessment.optString(key+"Unit"))
+                    if (assessment.has(key+"Unit")) merged.put(key+"Unit", assessment.optString(key+"Unit")) else merged.remove(key+"Unit")
                     changed = true
                 }
                 if (changed) { rows[match] = merged; added++ }
@@ -121,6 +149,7 @@ internal class TrainingStore(private val prefs: SharedPreferences) {
                 sameAssessment(it, assessment) ||
                     (it.optString("date") == assessment.optString("date") &&
                         it.optString("source").isBlank() &&
+                        (assessment.number("weight")!=null||assessment.number("fat")!=null) &&
                         it.number("weight") == assessment.number("weight") &&
                         it.number("fat") == assessment.number("fat"))
             }) continue

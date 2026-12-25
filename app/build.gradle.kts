@@ -10,12 +10,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // 5.1.1 isolated candidate: preserve 4.x and older preview installations.
-        applicationId = "br.com.atlasfit.motionpreview511"
+        // 5.1.2 isolated candidate: preserve 4.x and older preview installations.
+        applicationId = "br.com.atlasfit.motionpreview512"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "5.1.1"
+        versionCode = 13
+        versionName = "5.1.2"
     }
 
     compileOptions {
