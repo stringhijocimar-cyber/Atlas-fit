@@ -96,6 +96,17 @@ internal object BioDocumentImport {
             d?.takeIf { it.year >= 1900 && it <= LocalDate.now() }
         }.getOrNull()
     }
+    private fun time(c:Cell):String? {
+        val text=c.text.trim()
+        val explicit=Regex("[ T]((?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?)$").find(text)?.groupValues?.get(1)
+        if(explicit!=null)return explicit
+        val serial=text.toDoubleOrNull()?.takeIf{c.numeric&&it.isFinite()&&it in 1.0..100000.0}?:return null
+        val fraction=serial-kotlin.math.floor(serial)
+        if(fraction<=0.0)return null // a whole-date cell does not establish a measurement time
+        val seconds=kotlin.math.round(fraction*86400.0).toInt()
+        if(seconds !in 1..86399)return null
+        return java.time.LocalTime.ofSecondOfDay(seconds.toLong()).format(DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ROOT))
+    }
     private val number = Regex("^\\s*([+-]?\\d+(?:[.,]\\d+)?)(?:\\s*(?:kg|%|cm|bpm|kcal|batimentos/min|kg/m[²2]))?\\s*$", RegexOption.IGNORE_CASE)
     private fun put(row: JSONObject, label: String, cell: Cell, warnings: MutableList<String>) {
         val m = metric(label, cell.text) ?: return
@@ -210,7 +221,7 @@ internal object BioDocumentImport {
                 val dateColumn = header.entries.first { isDate(it.value.text) }.key
                 for (line in table.drop(headerIndex + 1)) {
                     val timestamp = line[dateColumn]
-                    val time = timestamp?.text?.let { Regex("[ T]([0-2][0-9]:[0-5][0-9](?::[0-5][0-9])?)$").find(it.trim())?.groupValues?.get(1) }
+                    val time = timestamp?.let(::time)
                     val source = if (time == null) "Excel" else "Excel · $time"
                     val entry = row(source, timestamp?.let { date(it, macDates) })
                     for ((col, label) in header) line[col]?.let { put(entry, label.text, it, warnings) }

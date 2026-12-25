@@ -21,7 +21,8 @@ class BioDocumentImportTest {
                 rows.forEachIndexed { i, row ->
                     append("<row r=\"${i+1}\">")
                     row.forEachIndexed { j, text ->
-                        append("<c r=\"${'A'+j}${i+1}\" t=\"inlineStr\"><is><t>$text</t></is></c>")
+                        if(text.startsWith("#NUM#"))append("<c r=\"${'A'+j}${i+1}\" t=\"n\"><v>${text.removePrefix("#NUM#")}</v></c>")
+                        else append("<c r=\"${'A'+j}${i+1}\" t=\"inlineStr\"><is><t>$text</t></is></c>")
                     }
                     append("</row>")
                 }
@@ -49,6 +50,19 @@ class BioDocumentImportTest {
         assertEquals(56.0, first.getDouble("leanKg"), 0.0001)
         assertNotEquals(first.getString("source"), result.rows[1].getString("source"))
         assertTrue(result.warnings.isNotEmpty())
+    }
+
+    @Test fun excelSerialDateTimesPreserveSeparateMeasurementsOnSameDay() {
+        val result=BioDocumentImport.excel(xlsx(
+            listOf("Tempo de pesagem","Peso (kg)"),
+            listOf("#NUM#45931.25","81.9"),
+            listOf("#NUM#45931.75","82.1"),
+            listOf("#NUM#45930","82.3")
+        )).rows
+        assertEquals(result[0].getString("date"),result[1].getString("date"))
+        assertEquals("Excel · 06:00:00",result[0].getString("source"))
+        assertEquals("Excel · 18:00:00",result[1].getString("source"))
+        assertEquals("Excel",result[2].getString("source"))
     }
 
     @Test fun verticalReportAndMissingDate() {
