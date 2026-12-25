@@ -6,6 +6,7 @@ import java.time.LocalDate
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class AtlasFitTest {
@@ -83,7 +84,7 @@ class AtlasFitTest {
     }
 
     @Test fun libraryHasOfflineGuidesForEveryExercise() {
-        assertEquals(53, ExerciseGuides.exercises.size)
+        assertEquals(125, ExerciseGuides.exercises.size)
         Workout.entries.flatMap(Workout::exercises).forEach { exercise ->
             val guide = ExerciseGuides[exercise]
             assertTrue(guide.target.isNotBlank() && guide.setup.isNotBlank() && guide.execution.isNotBlank())
@@ -144,6 +145,194 @@ class AtlasFitTest {
         assertTrue(MotionCatalog.ids.all { id->ExerciseGuides.exercises.any { ExerciseGuides[it].id==id } })
     }
 
+    @Test fun repeatsCoachBlockWithoutOverwritingSessionsOrDrafts(){
+        val store=TrainingStore(preferences(mutableMapOf()))
+        val start=LocalDate.now().plusDays(1)
+        val recorded=Session(start,Workout.A,true,listOf(ExerciseLog("Fly pegada neutra",sets=2,reps=8)))
+        assertTrue(store.save(recorded))
+        val draftSlot=Session(start.plusDays(7),Workout.B,false)
+        store.saveDraft(draftSlot,WorkoutDraft())
+        val days=listOf(PersonalDay(0,"Casa",listOf(PersonalItem("Agachamento livre","2 séries"))),PersonalDay(3,"Casa",listOf(PersonalItem("Flexão com joelhos apoiados","2 séries"))))
+        assertEquals(26,store.savePersonalWeeks(start,days,JSONObject(),4))
+        assertEquals(recorded,store.sessions().single())
+        assertTrue(store.draft(draftSlot)!=null)
+        assertEquals(null,store.personalPlan(start))
+        assertEquals(null,store.personalPlan(start.plusDays(7)))
+        for(w in 0..3){
+            val date=start.plusDays(w*7L+3)
+            assertEquals(Workout.PERSONAL,store.planned(date))
+            assertEquals("Flexão com joelhos apoiados",store.items(Session(date,Workout.PERSONAL,true)).single().name)
+        }
+    }
+
+    @Test fun preservesOptionalEffortInDraftSessionAndReopenedRecord() {
+        val store=TrainingStore(preferences(mutableMapOf()))
+        val slot=Session(TrainingPlan.start,Workout.A,true)
+        val e=slot.workout.exercises.first()
+        val draft=WorkoutDraft()
+        draft.exercises[e.name]=ExerciseDraft(mutableListOf(SetEntry("10","20",true)),changed=true,effort=ExerciseEffort.MODERATE)
+        store.saveDraft(slot,draft)
+        val entry=store.draft(slot)!!.exercises.getValue(e.name)
+        assertEquals(ExerciseEffort.MODERATE,entry.effort)
+        val log=entry.log(e,null)!!
+        assertTrue(store.save(slot.copy(logs=listOf(log))))
+        val persisted=store.sessions().single().logs.single()
+        assertEquals(ExerciseEffort.MODERATE,persisted.effort)
+        assertEquals(ExerciseEffort.MODERATE,ExerciseDraft.fromLog(persisted).effort)
+        assertEquals(null,ExerciseDraft.fromJson(JSONObject("""{"rounds":[]}""")).effort)
+        assertEquals(null,ExerciseEffort.parse("unknown"))
+    }
+
+    @Test fun performanceRequiresTwoDistinctComparableMeasuredSessionsAndExplicitEffort() {
+        val today=LocalDate.parse("2026-12-24")
+        val name=Workout.A.exercises.first().name
+        val log=ExerciseLog(name,20.0,2,10,rounds=listOf(SetResult(1,10,20.0),SetResult(2,10,20.0)),effort=ExerciseEffort.LIGHT)
+        fun session(offset:Long,record:ExerciseLog=log,full:Boolean=true)=Session(today.minusDays(offset),Workout.A,full,listOf(record))
+        fun signal(vararg records:Session)=ExercisePerformance.signal(ExercisePerformance.history(records.toList(),name,today))
+        assertEquals(PerformanceSignal.DISCUSS,signal(session(1),session(4)))
+        assertEquals(null,signal(session(1),session(1,full=false)))
+        assertEquals(null,signal(session(1),session(4,full=false)))
+        assertEquals(null,signal(session(1),session(4,log.copy(rounds=emptyList()))))
+        assertEquals(null,signal(session(1),session(4,log.copy(effort=null))))
+        assertEquals(null,signal(session(1),session(29)))
+        assertEquals(null,signal(session(-1),session(4)))
+        assertEquals(PerformanceSignal.HOLD,signal(session(1,log.copy(effort=ExerciseEffort.HARD)),session(4)))
+        assertEquals(PerformanceSignal.REVIEW,signal(session(1,log.copy(effort=null)),session(4,log.copy(effort=ExerciseEffort.PAIN))))
+        assertEquals(null,signal(session(1,log.copy(effort=ExerciseEffort.MODERATE)),session(4,log.copy(effort=ExerciseEffort.PAIN))))
+        val history=listOf(session(1,log.copy(effort=ExerciseEffort.PAIN)),session(4))
+        val adaptation=CoachAdaptation.from(history,today,1,true)
+        assertEquals(PerformanceSignal.REVIEW,adaptation.performance[name])
+        assertTrue(CoachAdaptation.from(history,today,1,false).performance.isEmpty())
+        val p=CoachProfile(39,1,2,0,45,false,false,listOf(CoachDay(0,"Academia")),mapOf("Academia" to CoachEngine.gearFor("Academia").toSet()),adaptation=adaptation)
+        assertTrue(CoachEngine.available(p.copy(adaptation=CoachAdaptation()),"Academia").any{it.exercise.name==name})
+        assertTrue(CoachEngine.available(p,"Academia").none{it.exercise.name==name})
+    }
+
+    @Test fun bioSelectionImportsOnlyChosenRowsAndConfirmedFields() {
+        val store=TrainingStore(preferences(mutableMapOf()))
+        val first=JSONObject("""{"date":"2026-12-19","source":"Unique Health · 05:56","weight":81.9,"fat":19,"muscle":61.8,"muscleUnit":"kg"}""")
+        val second=JSONObject("""{"date":"2026-12-19","source":"Unique Health · 22:19","weight":82.1,"fat":0,"muscle":0,"muscleUnit":"kg"}""")
+        val state=BioRecordSelection(BioRecordTools.newestFirst(listOf(first,second)))
+        assertEquals(0,state.count)
+        state.selectAll()
+        assertEquals(2,state.count)
+        state.clear()
+        assertTrue(state.selectedRows().isEmpty())
+        assertEquals("22:19",BioRecordTools.time(state.rows[0]))
+        val amended=JSONObject(state.rows[1].toString()).apply{remove("muscle");remove("muscleUnit");remove("fat")}
+        state.update(1,amended)
+        state.select(1,true)
+        assertEquals(1,store.importAssessments(state.selectedRows()))
+        val saved=store.assessments().single()
+        assertEquals(81.9,saved.number("weight"))
+        assertTrue(saved.isNull("fat")&&saved.isNull("muscle")&&saved.isNull("muscleUnit"))
+        assertEquals(1,store.importAssessments(listOf(first)))
+        assertEquals(61.8,store.assessments().single().number("muscle"))
+        assertEquals(1,store.importAssessments(listOf(second)))
+        val newest=store.assessments().last()
+        assertEquals("22:19",BioRecordTools.time(newest))
+        assertTrue(newest.isNull("fat")&&newest.isNull("muscle")&&newest.isNull("muscleUnit"))
+        assertEquals("Unique Health",BioRecordTools.source(newest))
+    }
+
+    @Test fun bioBatchDeleteUsesExactMeasurementsAndPreservesOtherData() {
+        val raw=mutableMapOf("sessions" to """[{"date":"2026-12-19","sheet":"A","full":true}]""","controlGoals" to """{"weight":82}""",
+            "last" to "18/12/2026","weight" to "82","waist" to "90")
+        val store=TrainingStore(preferences(raw))
+        val rows=listOf(
+            JSONObject("""{"date":"2026-12-19","source":"Unique Health · 05:56","weight":81.9}"""),
+            JSONObject("""{"date":"2026-12-19","source":"Unique Health · 22:19","weight":82.1}"""),
+            JSONObject("""{"date":"2026-12-18","source":"Registro de medidas anterior","weight":82,"waist":90}"""))
+        assertEquals(3,store.importAssessments(rows))
+        assertEquals(3,store.assessments().size)
+        val selected=store.assessments().filter{it.optString("source") in listOf("Unique Health · 05:56","Registro de medidas anterior")}
+        assertEquals(null,store.deleteAssessments(selected+JSONObject("""{"date":"2026-12-20","weight":90}""")))
+        assertEquals(3,store.assessments().size)
+        assertEquals(2,store.deleteAssessments(selected))
+        assertEquals(1,store.assessments().size)
+        assertEquals("Unique Health · 22:19",store.assessments().single().optString("source"))
+        assertEquals(null,store.legacyMeasures())
+        assertEquals(1,store.sessions().size)
+        assertEquals(82.0,store.controlGoals().number("weight"))
+        assertEquals(0,store.deleteAssessments(emptyList()))
+    }
+
+    @Test fun bioEditCollisionDoesNotDeleteOtherMeasurementAndZeroCanBeComplemented() {
+        val raw=mutableMapOf("bio" to """[{"date":"2026-12-19","source":"Excel · 06:05:13","weight":82,"fat":0,"muscle":0,"muscleUnit":"%"},
+        {"date":"2026-12-19","source":"Excel · 20:15:20","weight":81.5}]""")
+        val store=TrainingStore(preferences(raw))
+        val a=store.assessments().first()
+        val b=store.assessments().last()
+        assertEquals("06:05:13",BioRecordTools.time(a))
+        assertEquals(null,BioRecordTools.value(a,"muscle"))
+        assertEquals(false,store.saveAssessment(JSONObject(a.toString()).put("source",b.optString("source")),a))
+        assertEquals(2,store.assessments().size)
+        val next=JSONObject("""{"date":"2026-12-19","source":"Excel · 06:05:13","weight":88,"fat":19,"muscle":61.8,"muscleUnit":"kg"}""")
+        assertEquals(1,store.importAssessments(listOf(next)))
+        assertEquals(0,store.importAssessments(listOf(next)))
+        val result=store.assessments().first()
+        assertEquals(82.0,result.number("weight"))
+        assertEquals(19.0,result.number("fat"))
+        assertEquals("kg",result.optString("muscleUnit"))
+        assertEquals(61.8,result.number("muscle"))
+    }
+
+    @Test fun weeklyAdjustmentProtectsTodayFrozenSlotsDraftsAndEarlierPlans(){
+        val start=LocalDate.of(2026,1,5)
+        val today=start.plusWeeks(1)
+        val name=Workout.A.exercises.first().name
+        val sheet=RoutineSheet("Treino","Academia",30,listOf(PersonalItem(name,"2 séries de 8–12 repetições · sem falha","",5)),CoachEngine.catalog.first{it.exercise.name==name}.gear)
+        val dates=listOf(start,start.plusDays(2),today,today.plusDays(2),today.plusDays(4))
+        val profile=JSONObject().put("start",start.toString()).put("weeks",4).put("appliedDates",org.json.JSONArray(dates.map{it.toString()}))
+        val raw=mutableMapOf("personalProfile" to profile.toString(),"personalPlans" to JSONObject(dates.associate{it.toString() to sheet.json()}).toString(),
+            "scheduleOverrides" to JSONObject(dates.associate{it.toString() to "PERSONAL"}).toString(),
+            "routineSnapshots" to JSONObject().put("${today.plusDays(2)}:PERSONAL:true",sheet.json()).toString())
+        val store=TrainingStore(preferences(raw))
+        val context=store.reviewContext(today)!!
+        assertEquals(listOf(today.plusDays(4)),context.future.map{it.date})
+        val proposal=CoachPeriodization.propose(context,2,false)
+        val slot=Session(today.plusDays(4),Workout.PERSONAL,true)
+        store.saveDraft(slot,WorkoutDraft())
+        assertEquals(null,store.applyCoachReview(proposal,today))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(slot.date,name))
+        raw.remove("draft:${slot.date}:PERSONAL:true")
+        val fresh=CoachPeriodization.propose(store.reviewContext(today)!!,2,false)
+        assertEquals(1,store.applyCoachReview(fresh,today))
+        assertTrue(store.personalPrescription(slot.date,name)!!.startsWith("1 série de"))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(today,name))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(start,name))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(today.plusDays(2),name))
+        assertTrue(store.hasCoachReview(context.window))
+        assertEquals(1,store.coachReviews().size)
+        assertEquals(null,store.applyCoachReview(fresh,today))
+    }
+
+    private fun RoutineSheet.prescriptionForTest()=items.single().prescription
+
+    @Test fun weeklyExtensionOnlySchedulesFreeFutureDaysAndRestPreservesOverrides(){
+        val start=LocalDate.of(2026,1,5)
+        val today=start.plusWeeks(1)
+        val name=Workout.A.exercises.first().name
+        val sheet=RoutineSheet("Treino","Academia",30,listOf(PersonalItem(name,"2 séries de 8–12 repetições · sem falha","",5)),CoachEngine.catalog.first{it.exercise.name==name}.gear)
+        val dates=listOf(start,start.plusDays(2),start.plusDays(4))
+        val manual=today.plusDays(4)
+        val profile=JSONObject().put("start",start.toString()).put("weeks",1).put("appliedDates",org.json.JSONArray(dates.map{it.toString()}))
+        val raw=mutableMapOf("personalProfile" to profile.toString(),"personalPlans" to JSONObject(dates.associate{it.toString() to sheet.json()}).toString(),
+            "scheduleOverrides" to JSONObject(dates.associate{it.toString() to "PERSONAL"}).put(manual.toString(),"B").toString())
+        val store=TrainingStore(preferences(raw))
+        val context=store.reviewContext(today)!!
+        assertTrue(context.window.extension)
+        assertEquals(listOf(today.plusDays(2)),context.future.map{it.date})
+        assertFalse(context.extensionRest.contains(manual))
+        val proposal=CoachPeriodization.propose(context,1,false)
+        assertEquals(1,store.applyCoachReview(proposal,today))
+        assertEquals(Workout.PERSONAL,store.planned(today.plusDays(2)))
+        assertEquals(Workout.B,store.planned(manual))
+        assertEquals(null,store.planned(today.plusDays(1)))
+        assertEquals(sheet.prescriptionForTest(),store.personalPrescription(start,name))
+        assertEquals(4,store.objectPref("personalProfile").optJSONArray("appliedDates")!!.length())
+    }
+
     private fun preferences(data: MutableMap<String, String>): SharedPreferences {
         fun editor(): SharedPreferences.Editor = Proxy.newProxyInstance(
             javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)
@@ -166,3 +355,5 @@ class AtlasFitTest {
         } as SharedPreferences
     }
 }
+
+

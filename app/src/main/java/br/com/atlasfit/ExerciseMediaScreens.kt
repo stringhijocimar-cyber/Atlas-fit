@@ -11,200 +11,196 @@ private val secondaryColor = 0xffedbf71.toInt()
 private const val FRAME_HOLD_MS = 1050L
 
 internal class ExerciseMediaScreens(private val ui: MainActivity) {
-    fun overview(page: LinearLayout, exercise: Exercise, compact: Boolean = false) {
-        val guide = ExerciseGuides[exercise]
-        val panel = ui.card(page, highlighted = true)
-        val original=guide.id !in MotionCatalog.homeIds
-        if(!original){
+    fun overview(page:LinearLayout,exercise:Exercise,compact:Boolean=false) {
+        val guide=ExerciseGuides[exercise]
+        val panel=ui.card(page,highlighted=true)
+        val has=ExerciseVisuals.has(ui,guide)
+        if(compact && has){
+            val row=ui.row(panel).apply { gravity=Gravity.CENTER_VERTICAL }
+            row.addView(ExerciseArt.phase(ui,guide,end=true),
+                LinearLayout.LayoutParams(ui.dp(105),ui.dp(105)).apply { marginEnd=ui.dp(11) })
+            val labels=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL }
+            row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+            muscleLegend(labels,guide)
+        }else{
             ui.line(panel,guide.equipment.uppercase(ptBr),12,accentColor,bold=true)
-            muscleLegend(panel,guide)
-            ui.line(panel,guide.setup,13,mutedColor)
-        } else if (compact) {
-            val row = ui.row(panel).apply { gravity = Gravity.CENTER_VERTICAL }
-            row.addView(ExerciseArt.phase(ui, guide, end = true),
-                LinearLayout.LayoutParams(ui.dp(105), ui.dp(105)).apply { marginEnd = ui.dp(11) })
-            val labels = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
-            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            muscleLegend(labels, guide)
-        } else {
-            ui.line(panel, guide.equipment.uppercase(ptBr), 12, accentColor, bold = true)
-            val row = ui.row(panel)
-            listOf("INÍCIO", "FINAL").forEachIndexed { phase, title ->
-                val column = LinearLayout(ui).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
+            if(has){
+                val row=ui.row(panel)
+                for(i in 0..1){
+                    val column=LinearLayout(ui).apply { orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL }
+                    row.addView(column,LinearLayout.LayoutParams(0,-2,1f).apply { if(i==0)marginEnd=ui.dp(6) })
+                    column.addView(ExerciseArt.phase(ui,guide,end=i==1),LinearLayout.LayoutParams(-1,ui.dp(142)))
+                    ui.line(column,ExerciseVisuals.label(guide.id,i).uppercase(ptBr),11,mutedColor,bold=true)
                 }
-                row.addView(column, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    if (phase == 0) marginEnd = ui.dp(6)
-                })
-                column.addView(ExerciseArt.phase(ui, guide, end = phase == 1),
-                    LinearLayout.LayoutParams(-1, ui.dp(142)))
-                ui.line(column, title, 11, mutedColor, bold = true)
-            }
-            muscleLegend(panel, guide)
+            }else ui.line(panel,"Poses em revisão. Consulte a ficha técnica e o vídeo.",12,mutedColor)
+            muscleLegend(panel,guide)
         }
-        val controls = ui.row(panel)
-        if(FlexibleCatalog.entries.none { it.guide.id==guide.id }) {
-            ui.button(controls,"Ver poses originais",weighted=true) { movement(exercise,guide) }
-        } else ui.line(panel,"Demonstração tridimensional · instruções de execução",12,mutedColor)
-        if (Human3DView.supports(guide.id)) ui.button(panel,"▶  Animação 3D interativa",primary=true) { threeD(exercise,guide) }
-        ExerciseGuides.apparatus(guide)?.let { apparatus ->
-            ui.button(controls, "Equipamento", weighted = true) { equipment(guide, apparatus) }
+        if(has) {
+            ui.button(panel,"▶  Movimento em 2 fases",primary=true){movement(exercise,guide)}
+            ui.button(panel,"Guia visual de execução"){visualTechnique(exercise,guide)}
+        }
+        val controls=ui.row(panel)
+        ui.button(controls,"Ficha técnica e músculos",weighted=true){technical(exercise,guide)}
+        ExerciseGuides.apparatus(guide)?.let { app ->
+            ui.button(controls,"Equipamento",weighted=true){equipment(guide,app)}
+        }
+        if(!has)videoButton(panel,exercise)
+    }
+
+    private fun muscleLegend(panel:LinearLayout,guide:ExerciseGuide){
+        ui.line(panel,"●  PRINCIPAIS",10,successColor,bold=true).letterSpacing=.07f
+        ui.line(panel,guide.primary,13).setPadding(0,0,0,ui.dp(4))
+        if(guide.secondary.isNotBlank()){
+            ui.line(panel,"●  AUXILIARES",10,secondaryColor,bold=true).letterSpacing=.07f
+            ui.line(panel,guide.secondary,13,mutedColor).setPadding(0,0,0,ui.dp(4))
         }
     }
 
-    private fun threeD(exercise:Exercise,guide:ExerciseGuide) {
+    private fun movement(exercise:Exercise,guide:ExerciseGuide) {
         val body=dialogBody()
-        ui.line(body,"STRONGHI 3D · MALHA HUMANA ARTICULADA",11,accentColor,bold=true)
-        val scene=Human3DView(ui,guide.id) { ui.message("Visualizador 3D indisponível neste aparelho. Consulte as instruções e o vídeo.") }
-        body.addView(scene,LinearLayout.LayoutParams(-1,ui.dp(340)))
-        ui.line(body,"Arraste para girar · dois dedos para ampliar",13,mutedColor)
-        val row=ui.row(body)
-        var playing=true
-        var slow=false
-        lateinit var toggle:Button
-        toggle=ui.button(row,"Pausar",weighted=true,primary=true) { playing=!playing;scene.play(playing);toggle.text=if(playing)"Pausar" else "Reproduzir" }
-        ui.button(row,"Reiniciar",weighted=true) { scene.restart() }
+        val art=ExerciseArt.phase(ui,guide)
+        body.addView(art,LinearLayout.LayoutParams(-1,ui.dp(320)))
+        val caption=ui.line(body,"Fase 1 de 2 · ${ExerciseVisuals.label(guide.id,0)}",13,accentColor,bold=true)
+        ui.line(body,if(ExerciseVisuals.hasEnhanced(ui,guide.id))
+            "Duas poses realistas · ilustração educativa" else "Duas poses ilustrativas originais",12,mutedColor)
         val phases=ui.row(body)
-        ui.button(phases,"Início",weighted=true){playing=false;scene.seek(false);toggle.text="Reproduzir"}
-        ui.button(phases,"Final",weighted=true){playing=false;scene.seek(true);toggle.text="Reproduzir"}
-        val angles=ui.row(body)
-        ui.button(angles,"Frente",weighted=true) { scene.angle(0f) }
-        ui.button(angles,"Perfil",weighted=true) { scene.angle(90f) }
-        ui.button(angles,"Costas",weighted=true) { scene.angle(180f) }
-        lateinit var speed:Button
-        speed=ui.button(body,"Velocidade: normal") { slow=!slow;scene.slow(slow);speed.text=if(slow)"Velocidade: lenta" else "Velocidade: normal" }
-        muscleLegend(body,guide)
-        ui.line(body,"Modelo 3D com regiões musculares aproximadas; animação ilustrativa, não captura de movimento. Consulte o vídeo para técnica e ajuste do aparelho.",13,mutedColor)
-        ui.section(body,"Execução")
-        ui.line(body,guide.setup,14)
-        ui.line(body,guide.execution,14)
-        ui.line(body,"Respire continuamente, use amplitude confortável e evite impulsos ou dor. Equipamentos são representações simplificadas.",13,mutedColor)
-        if(guide.id !in MotionCatalog.homeIds)ui.button(body,"Ver ilustrações originais") { scene.play(false);playing=false;toggle.text="Reproduzir"; movement(exercise,guide) }
-        videoButton(body,exercise)
-        val dlg=dialog(exercise.name,body)
-        dlg.setOnDismissListener { scene.onPause() }
-        dlg.show()
-        scene.onResume()
-    }
-
-    private fun muscleLegend(panel: LinearLayout, guide: ExerciseGuide) {
-        val mobility = guide.apparatus == null && guide.id !in MotionCatalog.homeIds
-        ui.line(panel, if (mobility) "OBJETIVO" else "●  PRINCIPAIS", 10, successColor, bold = true)
-            .letterSpacing = .07f
-        ui.line(panel, guide.primary, 13).setPadding(0, 0, 0, ui.dp(4))
-        if (guide.secondary.isNotBlank()) {
-            ui.line(panel, "●  AUXILIARES", 10, secondaryColor, bold = true).letterSpacing = .07f
-            ui.line(panel, guide.secondary, 13, mutedColor).setPadding(0, 0, 0, ui.dp(4))
-        }
-    }
-
-    private fun continuous(exercise:Exercise,guide:ExerciseGuide) {
-        val body=dialogBody()
-        ui.line(body,"MODELO ANATÔMICO ORIGINAL",11,accentColor,bold=true)
-        val motion=AnatomicalMotionView(ui,guide)
-        body.addView(motion,LinearLayout.LayoutParams(-1,ui.dp(320)))
-        val caption=ui.line(body,"Movimento ilustrativo · transição entre poses",13,mutedColor)
-        val row=ui.row(body)
-        var playing=true
-        var slow=false
-        var original=false
         lateinit var toggle:Button
-        fun play(value:Boolean) { playing=value; motion.playing=value;toggle.text=if(value)"Pausar" else "Reproduzir" }
-        toggle=ui.button(row,"Pausar",weighted=true,primary=true) { play(!playing) }
-        ui.button(row,"Reiniciar",weighted=true) { motion.reset() }
-        val phases=ui.row(body)
-        ui.button(phases,"Início",weighted=true) { play(false);motion.seek(0f) }
-        ui.button(phases,"Final",weighted=true) { play(false);motion.seek(1f) }
-        lateinit var speed:Button
-        speed=ui.button(body,"Velocidade: normal") { slow=!slow; motion.slow=slow;speed.text=if(slow)"Velocidade: lenta" else "Velocidade: normal" }
-        lateinit var mode:Button
-        mode=ui.button(body,"Ver apenas poses originais") {
-            original=!original;motion.originalOnly=original
-            mode.text=if(original)"Ativar transição anatômica" else "Ver apenas poses originais"
-            caption.text=if(original)"Posições originais · sem interpolação" else "Movimento ilustrativo · transição entre poses"
+        var playing=guide.id !in ExerciseVisuals.staticIds
+        var hold=FRAME_HOLD_MS
+        fun showFrame(phase:Int){
+            art.frame=phase
+            caption.text="Fase ${phase+1} de 2 · ${ExerciseVisuals.label(guide.id,phase)}"
         }
-        muscleLegend(body,guide)
-        ui.line(body,"Imagens anatômicas originais com poses intermediárias estimadas; não é uma captura 3D real. Para conferir a técnica, assista ao vídeo.",13,mutedColor)
-        videoButton(body,exercise)
-        val dlg=dialog(exercise.name,body)
-        dlg.setOnDismissListener { motion.playing=false }
-        dlg.show()
-    }
-
-    private fun movement(exercise: Exercise, guide: ExerciseGuide) {
-        val body = dialogBody()
-        val art = ExerciseArt.phase(ui, guide)
-        body.addView(art, LinearLayout.LayoutParams(-1, ui.dp(245)))
-        val caption = ui.line(body, "Fase 1 de 2 · Início", 13, accentColor, bold = true)
-        ui.line(body,"Duas poses ilustrativas. Para movimento real, veja o vídeo.",12,mutedColor)
-        val phases = ui.row(body)
-        lateinit var animationButton: Button
-        var playing = true
-        var hold = FRAME_HOLD_MS
-
-        fun showFrame(phase: Int) {
-            art.frame = phase
-            caption.text = if (phase == 0) "Fase 1 de 2 · Início" else "Fase 2 de 2 · Final"
-        }
-        val playback = object : Runnable {
-            override fun run() {
-                if (!playing || !art.isAttachedToWindow) return
-                showFrame(1 - art.frame)
-                art.postDelayed(this, hold)
+        val playback=object:Runnable{
+            override fun run(){
+                if(!playing || !art.isAttachedToWindow)return
+                showFrame((art.frame+1)%2)
+                art.postDelayed(this,hold)
             }
         }
-        fun play(enabled: Boolean) {
-            playing = enabled
-            art.removeCallbacks(playback)
-            animationButton.text = if (enabled) "Pausar" else "▶  Reproduzir"
-            if (enabled) art.postDelayed(playback, hold)
+        fun play(value:Boolean){
+            playing=value;art.removeCallbacks(playback)
+            toggle.text=if(value)"Pausar" else "▶  Reproduzir"
+            if(value)art.postDelayed(playback,hold)
         }
-
-        ui.button(phases, "Início", weighted = true) { play(false); showFrame(0) }
-        ui.button(phases, "Final", weighted = true) { play(false); showFrame(1) }
-        animationButton = ui.button(phases, "Pausar", weighted = true, primary = true) { play(!playing) }
+        for(i in 0..1)ui.button(phases,ExerciseVisuals.label(guide.id,i),weighted=true){play(false);showFrame(i)}
+        toggle=ui.button(body,if(playing)"Pausar" else "▶  Reproduzir",primary=true){play(!playing)}
         val speeds=ui.row(body)
-        ui.button(speeds,"Ritmo normal",weighted=true) { hold=FRAME_HOLD_MS;play(playing) }
-        ui.button(speeds,"Câmera lenta",weighted=true) { hold=1800L;play(playing) }
-        muscleLegend(body, guide)
-        videoButton(body, exercise)
-
-        val dialog = dialog(exercise.name, body)
-        dialog.setOnDismissListener { art.removeCallbacks(playback) }
-        dialog.show()
-        play(true)
+        ui.button(speeds,"Ritmo normal",weighted=true){hold=FRAME_HOLD_MS;play(playing)}
+        ui.button(speeds,"Câmera lenta",weighted=true){hold=1800L;play(playing)}
+        if(guide.id in ExerciseVisuals.staticIds){
+            ui.line(body,"Este exercício é uma sustentação. As poses mostram preparação e postura final. Não execute como repetição veloz.",12,mutedColor)
+        }
+        muscleLegend(body,guide)
+        ui.button(body,"Guia visual de execução"){play(false);visualTechnique(exercise,guide)}
+        ui.button(body,"Ficha técnica e músculos"){play(false);technical(exercise,guide)}
+        videoButton(body,exercise)
+        val dlg=dialog(exercise.name,body)
+        dlg.setOnDismissListener { playing=false;art.removeCallbacks(playback) }
+        dlg.show()
+        // Start after the view is attached. The play button and manual phases remain usable.
+        art.post { if(art.isAttachedToWindow && playing)play(true) }
     }
 
-    private fun equipment(guide: ExerciseGuide, apparatus: Apparatus) {
-        val body = dialogBody()
-        body.addView(ExerciseArt(ui, apparatus.imagePath), LinearLayout.LayoutParams(-1, ui.dp(245)))
-        ui.line(body, "Modelo ilustrativo", 12, mutedColor)
-        ui.section(body, "Como ajustar")
-        ui.line(body, guide.setup, 15)
-        dialog(apparatus.name, body).show()
+    private fun visualTechnique(exercise:Exercise,guide:ExerciseGuide){
+        val visual=ExerciseCueCatalog[guide.id] ?: return
+        val body=dialogBody()
+        val art=ExerciseArt.phase(ui,guide).apply { visualGuide=visual }
+        body.addView(art,LinearLayout.LayoutParams(-1,ui.dp(320)))
+        val caption=ui.line(body,"Fase 1 de 2 · ${ExerciseVisuals.label(guide.id,0)}",13,accentColor,bold=true)
+        val controls=ui.row(body)
+        val phaseButtons=mutableListOf<Button>()
+        val details=mutableListOf<android.widget.TextView>()
+        val directionHint=ui.line(body,"",12,mutedColor)
+        fun showFrame(i:Int){
+            art.frame=i
+            caption.text="Fase ${i+1} de 2 · ${ExerciseVisuals.label(guide.id,i)}"
+            phaseButtons.forEachIndexed{index,button->
+                button.isSelected=index==i
+                button.text=(if(index==i)"✓  " else "")+ExerciseVisuals.label(guide.id,index)
+            }
+            details.forEachIndexed{index,detail->detail.text=if(i==0)visual.cues[index].start else visual.cues[index].end}
+            directionHint.text=if(i==0 && visual.direction!=null)
+                "A seta indica o sentido ilustrativo do movimento." else
+                "Os números indicam os pontos de atenção desta postura."
+        }
+        for(i in 0..1)phaseButtons.add(ui.button(controls,ExerciseVisuals.label(guide.id,i),weighted=true){showFrame(i)})
+        visual.cues.forEachIndexed{index,cue->
+            val panel=ui.card(body)
+            ui.line(panel,"${index+1} · ${cue.title}",15,if(index==0)successColor else accentColor,bold=true)
+            details.add(ui.line(panel,cue.start,14))
+        }
+        ui.section(body,"O que evitar")
+        ui.line(body,ExerciseKnowledgeBase[guide.id].avoid,14)
+        ui.line(body,"Marcações ilustrativas de postura e direção; não medem ângulos nem substituem avaliação profissional. Respeite uma amplitude confortável.",12,mutedColor)
+        videoButton(body,exercise)
+        showFrame(0)
+        dialog("Guia visual · ${exercise.name}",body).show()
     }
 
-    fun videoButton(panel: LinearLayout, exercise: Exercise) {
-        val video = ExerciseVideos[ExerciseGuides[exercise]]
-        ui.button(panel, if(video.id.isBlank()) "Pesquisar execução no YouTube" else "▶  Ver execução no YouTube") { ui.video(exercise) }
-        ui.line(panel, video.credit, 12, mutedColor)
+    private fun technical(exercise:Exercise,guide:ExerciseGuide){
+        val knowledge=ExerciseKnowledgeBase[guide.id]
+        val body=dialogBody()
+        ui.line(body,knowledge.category.uppercase(ptBr),11,accentColor,bold=true)
+        muscleLegend(body,guide)
+        ui.section(body,"Onde o exercício atua")
+        val image=ExerciseArt(ui,ExerciseVisuals.anatomyPath(knowledge.regions.first()))
+        body.addView(image,LinearLayout.LayoutParams(-1,ui.dp(245)))
+        val regionCaption=ui.line(body,ExerciseKnowledgeBase.regionNames.getValue(knowledge.regions.first()),13,successColor,bold=true)
+        if(knowledge.regions.size>1){
+            ui.line(body,"Selecione uma região muscular",12,mutedColor)
+            for(group in knowledge.regions.chunked(2)){
+                val row=ui.row(body)
+                for(region in group)ui.button(row,ExerciseKnowledgeBase.regionNames.getValue(region),weighted=true){
+                    image.setSequence(ExerciseVisuals.anatomyPath(region),1)
+                    regionCaption.text=ExerciseKnowledgeBase.regionNames.getValue(region)
+                }
+            }
+        }
+        ui.line(body,"Ilustração anatômica gerada; destaque regional aproximado, não medição da ativação nem diagnóstico.",12,mutedColor)
+        ui.section(body,"Por que fazer?")
+        ui.line(body,knowledge.purpose,14)
+        ui.section(body,"Benefícios para o treino")
+        ui.line(body,knowledge.benefit,14)
+        if(ExerciseVisuals.has(ui,guide))ui.button(body,"Guia visual de execução"){visualTechnique(exercise,guide)}
+        ui.section(body,"Preparação")
+        ui.line(body,guide.setup,14)
+        ui.section(body,"Execução")
+        ui.line(body,guide.execution,14)
+        ui.section(body,"Erros a evitar")
+        ui.line(body,knowledge.avoid,14)
+        ui.line(body,if(knowledge.category=="Força e hipertrofia")
+            "O ganho muscular depende de estímulo progressivo, volume adequado, consistência e recuperação; nenhum exercício isolado garante hipertrofia."
+            else "Adapte a duração, intensidade e amplitude ao seu nível. Este objetivo não equivale a um treino de hipertrofia.",12,mutedColor)
+        ui.line(body,ExerciseKnowledgeBase.sourceText,11,mutedColor)
+        videoButton(body,exercise)
+        dialog("Ficha técnica · ${exercise.name}",body).show()
     }
 
-    private fun dialogBody() = LinearLayout(ui).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(ui.dp(17), ui.dp(6), ui.dp(17), ui.dp(8))
+    private fun equipment(guide:ExerciseGuide,apparatus:Apparatus){
+        val body=dialogBody()
+        body.addView(ExerciseArt(ui,apparatus.imagePath),LinearLayout.LayoutParams(-1,ui.dp(245)))
+        ui.line(body,"Modelo ilustrativo",12,mutedColor)
+        ui.section(body,"Como ajustar")
+        ui.line(body,guide.setup,15)
+        dialog(apparatus.name,body).show()
     }
-
-    private fun dialog(title: String, body: LinearLayout): AlertDialog =
+    fun videoButton(panel:LinearLayout,exercise:Exercise){
+        val video=ExerciseVideos[ExerciseGuides[exercise]]
+        ui.button(panel,if(video.id.isBlank())"Pesquisar execução no YouTube" else "▶  Ver execução no YouTube"){ui.video(exercise)}
+        ui.line(panel,video.credit,12,mutedColor)
+    }
+    private fun dialogBody()=LinearLayout(ui).apply {
+        orientation=LinearLayout.VERTICAL;setPadding(ui.dp(17),ui.dp(6),ui.dp(17),ui.dp(8))
+    }
+    private fun dialog(title:String,body:LinearLayout):AlertDialog=
         AlertDialog.Builder(ui).setTitle(title)
             .setView(ScrollView(ui).apply { addView(body) })
-            .setNegativeButton("Fechar", null)
-            .create()
-            .apply {
+            .setNegativeButton("Fechar",null).create().apply {
                 setOnShowListener {
-                    window?.setBackgroundDrawable(ui.surface(panelColor, 22, outlineColor))
+                    window?.setBackgroundDrawable(ui.surface(panelColor,22,outlineColor))
                     getButton(DialogInterface.BUTTON_NEGATIVE).setTextColor(accentColor)
                 }
             }
 }
+

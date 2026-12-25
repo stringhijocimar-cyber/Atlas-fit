@@ -129,8 +129,8 @@ internal object ExerciseGuides {
         "incline_dumbbells" to "Banco inclinado e halteres"
     )
 
-    val exercises = (Workout.entries.flatMap(Workout::exercises)+FlexibleCatalog.entries.map { it.exercise }).distinctBy(Exercise::name)
-    operator fun get(exercise: Exercise): ExerciseGuide = byName[exercise.name] ?: FlexibleCatalog.entries.first { it.exercise.name==exercise.name }.guide
+    val exercises = (Workout.entries.flatMap(Workout::exercises)+FlexibleCatalog.entries.map { it.exercise }+ExpandedCatalog.entries.map{it.movement.exercise}).distinctBy(Exercise::name)
+    operator fun get(exercise: Exercise): ExerciseGuide = byName[exercise.name] ?: FlexibleCatalog.entries.firstOrNull { it.exercise.name==exercise.name }?.guide ?: requireNotNull(ExpandedCatalog.byName(exercise.name)).movement.guide
     fun apparatus(guide: ExerciseGuide): Apparatus? =
         guide.apparatus?.let { Apparatus(apparatus.getValue(it), it) }
 
@@ -138,3 +138,4 @@ internal object ExerciseGuides {
                       setup: String, execution: String) =
         ExerciseGuide(id, primary, secondary, equipment, apparatus, setup, execution)
 }
+

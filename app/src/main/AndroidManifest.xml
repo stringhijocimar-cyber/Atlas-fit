@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="false"
         android:icon="@drawable/atlas_icon"
-        android:label="STRONGHI"
+        android:label="STRONGHI 5.1.0 Preview"
         android:theme="@style/AtlasTheme"
         android:usesCleartextTraffic="false">
         <activity
-            android:name=".MainActivity"
+            android:name="br.com.atlasfit.MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
@@ -19,3 +20,5 @@
         </activity>
     </application>
 </manifest>
+
+

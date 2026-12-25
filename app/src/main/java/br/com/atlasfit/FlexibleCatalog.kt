@@ -3,8 +3,31 @@ package br.com.atlasfit
 internal data class HomeMovement(val exercise:Exercise,val guide:ExerciseGuide,val group:String,val needs:Set<String>,val impact:Boolean=false)
 internal object FlexibleCatalog {
     val gear=listOf("Halteres","Banco","Elástico","Barra fixa","Kettlebell","Barra e anilhas","Rack","Polia","Máquinas de pernas","Máquinas de tronco","Esteira","Bicicleta","Corda")
-    private fun move(name:String,id:String,group:String,needs:Set<String>,muscle:String,setup:String,execution:String,cardio:Boolean=false,impact:Boolean=false)=
-        HomeMovement(Exercise(name,cardio),ExerciseGuide(id,muscle,"",if(needs.isEmpty())"Peso corporal" else needs.joinToString(" + "),null,setup,execution),group,needs,impact)
+    // More precise regional labels for the original home exercise catalog.
+    private fun move(name:String,id:String,group:String,needs:Set<String>,muscle:String,setup:String,execution:String,cardio:Boolean=false,impact:Boolean=false):HomeMovement {
+        val (primary,secondary)=when(id){
+            "home_pushup","home_wall"->"Peitoral maior · tríceps" to "Deltoide anterior · serrátil anterior · core"
+            "home_squat","home_goblet","home_kbsquat"->"Quadríceps · glúteo máximo" to "Adutores · estabilizadores do tronco"
+            "home_lunge"->"Quadríceps · glúteo máximo" to "Adutores · panturrilhas · estabilizadores do quadril"
+            "home_bridge"->"Glúteo máximo" to "Posteriores da coxa · estabilizadores do tronco"
+            "home_hinge","home_rdl"->"Glúteo máximo · posteriores da coxa" to "Eretores da coluna · abdômen (estabilização)"
+            "home_plank"->"Abdômen · estabilizadores do tronco" to "Glúteos · cintura escapular"
+            "home_deadbug"->"Abdômen · estabilização lombopélvica" to "Flexores do quadril · estabilizadores escapulares"
+            "home_y"->"Trapézio inferior" to "Deltoides · demais estabilizadores escapulares"
+            "home_w"->"Romboides · trapézio médio" to "Deltoide posterior · rotadores externos do ombro"
+            "home_calf"->"Gastrocnêmio · sóleo" to "Estabilizadores do tornozelo"
+            "home_march","home_walk"->"Quadríceps · glúteos · panturrilhas" to "Flexores do quadril · tibial anterior"
+            "home_jack"->"Quadríceps · panturrilhas · deltoides" to "Glúteos · adutores · core"
+            "home_floorpress","home_dbbench"->"Peitoral maior · tríceps" to "Deltoide anterior"
+            "home_dbrow","home_bandrow"->"Latíssimo do dorso · romboides" to "Trapézio médio · bíceps · deltoide posterior"
+            "home_dbpress"->"Deltoides anterior e lateral" to "Tríceps · estabilizadores do tronco"
+            "home_dbcurl","home_bandcurl"->"Bíceps braquial" to "Braquial · braquiorradial"
+            "home_pullup"->"Latíssimo do dorso · bíceps" to "Redondo maior · braquial · estabilizadores escapulares"
+            "home_rope"->"Panturrilhas · quadríceps" to "Ombros · antebraços · estabilizadores do tronco"
+            else->muscle to ""
+        }
+        return HomeMovement(Exercise(name,cardio),ExerciseGuide(id,primary,secondary,if(needs.isEmpty())"Peso corporal" else needs.joinToString(" + "),null,setup,execution),group,needs,impact)
+    }
     val entries=listOf(
         move("Flexão de braços","home_pushup","Peito",emptySet(),"Peitoral e tríceps","Mãos no chão, corpo alinhado. Apoie os joelhos se necessário.","Flexione os cotovelos em amplitude confortável e empurre sem perder o alinhamento."),
         move("Flexão na parede","home_wall","Peito",emptySet(),"Peitoral e tríceps","Apoie as mãos em parede firme; pés afastados.","Aproxime o peito e empurre a parede mantendo o tronco alinhado."),

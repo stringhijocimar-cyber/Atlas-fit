@@ -45,17 +45,27 @@ class MainActivity : Activity() {
     private val control by lazy { ControlScreen(this) }
     private val insights by lazy { InsightsScreen(this) }
     private val planner by lazy { PersonalPlannerScreen(this) }
+    private val periodization by lazy { CoachReviewScreen(this) }
+    internal fun openPeriodization(){periodization.show()}
     private val analytics by lazy { StronghiReport(this) }
     private val fuel by lazy { StronghiEducation(this) }
     internal fun openCoach() { planner.show() }
+    internal fun openSettings(){settings()}
+    internal fun openBio(){bio.show()}
     internal fun openFuel(goal:Int? = null) { fuel.show(goal) }
     internal fun openAnalytics() { analytics.show() }
     private val training by lazy { ExerciseScreens(this) }
+    private val editor by lazy { RoutineEditor(this) }
+    internal fun previewExercise(name:String,returnTo:()->Unit){ExerciseGuides.exercises.firstOrNull{it.name==name}?.let{training.guide(it,returnTo)}}
+    internal fun editWorkout(slot:Session,returnTo:()->Unit){editor.edit(slot,slot.workout!=Workout.PERSONAL,returnTo)}
+    internal fun openConfirmedPlan(){confirmedPlan()}
     private lateinit var content: LinearLayout
     private var back: (() -> Unit)? = null
     private var reportDays = 30
     private var currentPage = "dashboard"
     private var calendarWeek: LocalDate? = null
+    private var calendarDay: LocalDate? = null
+    internal fun openCalendar(date:LocalDate){calendarWeek=TrainingPlan.monday(date);calendarDay=date;calendar()}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +84,10 @@ class MainActivity : Activity() {
             "insights", "photos" -> insights.show()
             "home" -> home()
             "planner" -> planner.show()
+            "settings" -> settings()
+            "confirmedPlan" -> confirmedPlan()
+            "periodization" -> periodization.show()
+            "mySheets","sheetEditor" -> home()
             "analytics" -> analytics.show()
             "fuel" -> fuel.show()
             else -> dashboard()
@@ -127,7 +141,8 @@ class MainActivity : Activity() {
         }
         val selected = when (page) {
             "workout", "exercise" -> "home"
-            "guide", "library", "session", "report", "planner" -> "home"
+            "guide", "library", "session", "report", "mySheets", "sheetEditor" -> "home"
+            "planner", "confirmedPlan", "periodization" -> "settings"
             "bioForm" -> "bio"
             "dailyControl" -> "control"
             "insights", "photos", "analytics", "fuel" -> "dashboard"
@@ -138,7 +153,8 @@ class MainActivity : Activity() {
             Triple("home", "Treino", ::home),
             Triple("calendar", "Agenda", ::calendar),
             Triple("bio", "Evolução", bio::show),
-            Triple("control", "Diário", control::show)
+            Triple("control", "Diário", control::show),
+            Triple("settings", "Ajustes", ::settings)
         )
         tabs.forEach { (key, name, action) ->
             val active = key == selected
@@ -150,11 +166,12 @@ class MainActivity : Activity() {
                 isSelected = active
                 contentDescription = name
                 isFocusable = true
-                addView(TabIcon(this@MainActivity, key, color), LinearLayout.LayoutParams(dp(23), dp(23)))
+                if(key=="settings")addView(TextView(this@MainActivity).apply{text="⚙";setTextColor(color);textSize=21f;gravity=Gravity.CENTER},LinearLayout.LayoutParams(dp(23),dp(23)))
+                else addView(TabIcon(this@MainActivity, key, color), LinearLayout.LayoutParams(dp(23), dp(23)))
                 addView(TextView(this@MainActivity).apply {
                     text = name
                     setTextColor(color)
-                    textSize = 11f
+                    textSize = 10f
                     typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -167,7 +184,7 @@ class MainActivity : Activity() {
         })
         setContentView(shell)
         val mast = row(content).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (page in setOf("workout", "exercise", "guide", "session", "bioForm", "dailyControl", "insights", "photos") && onBack != null) {
+        if (page in setOf("workout", "exercise", "guide", "session", "bioForm", "dailyControl", "insights", "photos","sheetEditor","confirmedPlan","mySheets","planner","periodization") && onBack != null) {
             button(mast, "Voltar", compact = true, action = onBack).contentDescription = "Voltar"
         }
         val brand = BrandMark(this).apply {
@@ -204,12 +221,21 @@ class MainActivity : Activity() {
         val actions=row(hero)
         button(actions,"Treinar",weighted=true,primary=true,action=::home)
         button(actions,"Registrar dia",weighted=true,action=control::registerToday)
-        val coach=card(page,highlighted=true)
-        line(coach,"STRONGHI COACH",11,accentColor,bold=true).letterSpacing=.12f
-        line(coach,"Treino feito para seu objetivo",21,bold=true)
-        line(coach,"Escolha sua meta, experiência, dias e equipamentos.",14,mutedColor)
-        button(coach,"Avaliação e plano personalizado",primary=true,action=planner::show)
-        button(coach,"Guia de treino e alimentação",action={ fuel.show() })
+        val reviewProfile=store.objectPref("personalProfile")
+        val anchor=reviewProfile.optString("start").localDate()
+        if(anchor!=null&&reviewProfile.optJSONArray("appliedDates")!=null){
+            val week=ReviewWindow.from(reviewProfile,today)
+            val review=card(page)
+            line(review,"Coach · periodização adaptativa",18,bold=true)
+            line(review,when{week==null->"Primeira revisão a partir de ${anchor.plusWeeks(1).br()}"
+                store.hasCoachReview(week)->"Semana ${week.number} revisada"
+                else->"Semana ${week.number} encerrada · reavaliação disponível"},13,accentColor)
+            button(review,"Revisão semanal",primary=week!=null&&!store.hasCoachReview(week),action=periodization::show)
+        }
+        val libraryCard=card(page,highlighted=true)
+        line(libraryCard,"Biblioteca de exercícios",21,bold=true)
+        line(libraryCard,"${ExerciseGuides.exercises.size} exercícios · academia, calistenia e mobilidade",13,mutedColor)
+        button(libraryCard,"Abrir biblioteca",primary=true,action={training.library()})
         insights.overview(page)
         section(page,"Seu ecossistema STRONGHI")
         val items=listOf(
@@ -220,7 +246,7 @@ class MainActivity : Activity() {
             Triple("report","Training · histórico",::report),
             Triple("pdf","Analytics · relatório completo",analytics::show),
             Triple("control","Fuel · nutrição e recuperação",{ fuel.show() }),
-            Triple("home","Coach · objetivos",planner::show)
+            Triple("home","Biblioteca · exercícios",{training.library()})
         )
         for (pair in items.chunked(2)) {
             val group=row(page)
@@ -258,16 +284,22 @@ class MainActivity : Activity() {
             line(intro, store.workoutTitle(heroPlan,full,date), 24, bold = true)
             val items=store.items(Session(date,heroPlan,full))
             line(intro, "${items.size} exercícios  ·  ${date.br()}", 13, mutedColor)
-            items.firstOrNull()?.let { exercise -> split.addView(ExerciseArt.phase(this, ExerciseGuides[exercise], end = true), LinearLayout.LayoutParams(dp(106), dp(106))) }
+            items.firstOrNull()?.takeIf{ExerciseVisuals.has(this,ExerciseGuides[it])}?.let { exercise -> split.addView(ExerciseArt.phase(this, ExerciseGuides[exercise], end = true), LinearLayout.LayoutParams(dp(106), dp(106))) }
             button(hero, "Abrir ficha  ›", primary = true) { workout(heroPlan, full, date) }
         }
-        button(page, "STRONGHI Coach · montar treino", primary = true, action = planner::show)
-        button(page, "Projeto corporal · metas e consistência", action = control::show)
         val shortcut = row(page)
-        button(shortcut, "Biblioteca visual", weighted = true, action = training::library)
+        button(shortcut, "Biblioteca visual", weighted = true, action = {training.library()})
         button(shortcut, "Agenda semanal", weighted = true, action = ::calendar)
         button(page, "Histórico e cargas", action = ::report)
-        section(page, "Suas fichas")
+        section(page,"Fichas personalizadas")
+        val upcoming=store.upcomingSheets(date,date.plusDays(6))
+        line(page,"${upcoming.size} fichas nos próximos 7 dias",14,mutedColor)
+        if(upcoming.isEmpty())line(page,"Crie uma ficha ou configure seu plano no STRONGHI Coach em Ajustes.",13,mutedColor)
+        upcoming.forEach{(day,sheet)->sheetCard(page,day,sheet,::home)}
+        val customActions=row(page)
+        button(customActions,"Ver bloco",weighted=true,action=::mySheets)
+        button(customActions,"+ Nova ficha",weighted=true,primary=true){pickDate(date){editor.create(it,::home)}}
+        section(page, "Modelos de academia")
         for (plan in TrainingPlan.gym) {
             val item = card(page)
             val header = row(item).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -288,55 +320,142 @@ class MainActivity : Activity() {
                 Workout.B -> "Pernas e panturrilhas"
                 else -> "Costas, trapézio e bíceps"
             }, 13, mutedColor)
-            val row = row(item)
-            button(row, "Completa", weighted = true) { workout(plan, true, date) }
-            button(row, "Expressa", weighted = true) { workout(plan, false, date) }
+            val openRow = row(item)
+            button(openRow, "Completa", weighted = true) { workout(plan, true, date) }
+            button(openRow, "Expressa", weighted = true) { workout(plan, false, date) }
+            val edit=row(item)
+            button(edit,"Editar completa",weighted=true,compact=true){editor.edit(Session(date,plan,true),true,::home)}
+            button(edit,"Editar expressa",weighted=true,compact=true){editor.edit(Session(date,plan,false),true,::home)}
+            val a=store.sheetTemplate(Session(date,plan,true));val b=store.sheetTemplate(Session(date,plan,false))
+            line(item,"${a.items.size} exercícios · ${a.estimate}/${a.targetMinutes} min completa",12,mutedColor)
+            line(item,"${b.items.size} exercícios · ${b.estimate}/${b.targetMinutes} min expressa",12,mutedColor)
         }
         section(page, store.homeName())
-        val condo = card(page)
-        button(condo,"Renomear treino em casa") {
-            val edit=EditText(this).apply { setText(store.homeName()); setSingleLine(true) }
-            android.app.AlertDialog.Builder(this).setTitle("Nome da categoria").setView(edit)
-                .setNegativeButton("Cancelar",null).setPositiveButton("Salvar"){_,_->if(store.renameHome(edit.text.toString()))home() else message("Falha ao salvar")}.show()
+        for(plan in listOf(Workout.CARDIO,Workout.PESOS)){
+            val condo=card(page)
+            val sheet=store.sheetTemplate(Session(date,plan,false))
+            line(condo,sheet.title,17,bold=true)
+            SheetProgress(this,condo).update(sheet.budget,sheet.items.size)
+            val buttons=row(condo)
+            button(buttons,"Abrir ficha",weighted=true){workout(plan,false,date)}
+            button(buttons,"Editar",weighted=true,compact=true){editor.edit(Session(date,plan,false),true,::home)}
         }
-        button(condo,"Montar treino em casa · com ou sem equipamentos",primary=true){planner.show()}
-        button(condo, "Cardio e mobilidade") { workout(Workout.CARDIO, false, date) }
-        button(condo, "Cardio e pesos") { workout(Workout.PESOS, false, date) }
+        val calis=card(page,highlighted=true)
+        line(calis,"Calistenia",18,bold=true)
+        line(calis,"Em casa ou ar livre · peso corporal e barras fixas quando disponíveis.",13,mutedColor)
+        button(calis,"Explorar calistenia",primary=true){training.library("Calistenia")}
+        button(calis,"+ Criar ficha"){pickDate(date){editor.create(it,::home)}}
+    }
+
+    private fun sheetCard(page:LinearLayout,date:LocalDate,sheet:RoutineSheet,returnTo:()->Unit){
+        val card=card(page,highlighted=date==LocalDate.now())
+        line(card,"${date.br()} · ${sheet.location}",13,accentColor,bold=true)
+        line(card,sheet.title,18,bold=true)
+        SheetProgress(this,card).update(sheet.budget,sheet.items.size)
+        val buttons=row(card)
+        button(buttons,"Abrir ficha",weighted=true,primary=true){workout(Workout.PERSONAL,true,date,returnTo)}
+        val editable=date>=LocalDate.now()&&store.sessions().none{it.date==date}&&Workout.entries.none{w->listOf(true,false).any{f->store.draft(Session(date,w,f))!=null}}
+        button(buttons,"Editar",weighted=true,compact=true){editor.edit(Session(date,Workout.PERSONAL,true),false,returnTo)}.isEnabled=editable
+    }
+    private fun mySheets(){
+        val page=screen("mySheets","Minhas fichas",::home)
+        val date=LocalDate.now()
+        val days=store.upcomingSheets(date,date.plusDays(27))
+        line(page,"${days.size} fichas programadas · próximos 28 dias",14,mutedColor)
+        days.groupingBy{it.second.location}.eachCount().forEach{(loc,count)->line(page,"$loc · $count fichas",13,accentColor)}
+        days.forEach{(day,sheet)->sheetCard(page,day,sheet,::mySheets)}
+        button(page,"+ Nova ficha",primary=true){pickDate(date){editor.create(it,::mySheets)}}
+    }
+    private fun settings(){
+        val page=screen("settings","Configurações",::dashboard)
+        val c=card(page,highlighted=true)
+        line(c,"STRONGHI Coach",22,accentColor,bold=true)
+        line(c,"Perfil, objetivos, experiência, locais, equipamentos e duração de cada ficha.",14)
+        button(c,"Avaliação e plano personalizado",primary=true,action=planner::show)
+        val profile=store.objectPref("personalProfile")
+        if(profile.has("roadmap"))button(c,"Plano confirmado · justificativa e metas",action=::confirmedPlan)
+        button(c,"Periodização · revisão semanal",action=periodization::show)
+        val ai=card(page)
+        section(ai,"IA conectada (opcional)")
+        line(ai,"O Coach local funciona offline. Para refinamento generativo, informe o endereço do gateway próprio. O token é solicitado somente no momento da consulta.",13,mutedColor)
+        val field=field(ai,"https://servidor/v1/coach/refine",store.objectPref("coachSettings").optString("endpoint"),numeric=false)
+        button(ai,"Salvar endereço"){
+            val url=field.text.toString().trim()
+            if(url.isNotBlank()&&!CoachAiClient.validEndpoint(url))field.error="Use HTTPS e o caminho /v1/coach/refine"
+            else if(store.saveCoachEndpoint(url))message("Configuração salva")else message("Não foi possível salvar")
+        }
+        val preferences=card(page)
+        section(preferences,"Preferências")
+        button(preferences,"Renomear treino em casa"){
+            val edit=EditText(this).apply{setText(store.homeName());setSingleLine(true)}
+            android.app.AlertDialog.Builder(this).setTitle("Nome da categoria").setView(edit).setNegativeButton("Cancelar",null)
+                .setPositiveButton("Salvar"){_,_->if(store.renameHome(edit.text.toString()))settings()else message("Falha ao salvar")}.show()
+        }
+        button(preferences,"Metas e hábitos",action=control::show)
+        button(preferences,"Bioimpedância",action=bio::show)
+        button(preferences,"Guia de treino e recuperação"){fuel.show()}
+        val data=card(page)
+        section(data,"Dados e privacidade")
+        line(data,"Treinos, avaliações e configurações ficam no aparelho. Backup privado JSON disponível no Diário. Fotos não integram esse arquivo.",13,mutedColor)
+        button(data,"Backup e importação",action=control::show)
+    }
+    private fun confirmedPlan(){
+        val page=screen("confirmedPlan","Meu plano e metas",::settings)
+        val p=store.objectPref("personalProfile")
+        val roadmap=p.optJSONObject("roadmap")
+        if(roadmap==null){line(page,"Gere e confirme um plano no Coach para visualizar os objetivos.",14,mutedColor);button(page,"Abrir Coach",primary=true,action=planner::show);return}
+        val dates=p.optJSONArray("appliedDates")
+        val expected=if(dates==null)emptyList()else (0 until dates.length()).mapNotNull{dates.optString(it).localDate()}.filter{store.planned(it)==Workout.PERSONAL}
+        val logged=store.sessions().filter{it.workout==Workout.PERSONAL&&it.logs.isNotEmpty()}.map{it.date}.toSet()
+        val done=expected.count{it in logged};val due=expected.count{it<=LocalDate.now()}
+        val overview=card(page,highlighted=true)
+        line(overview,"Aderência ao bloco · $done/${expected.size} fichas",18,bold=true)
+        val progress=android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=expected.size.coerceAtLeast(1);this.progress=done;progressTintList=ColorStateList.valueOf(successColor)}
+        overview.addView(progress,LinearLayout.LayoutParams(-1,dp(9)))
+        line(overview,"Até hoje: $due fichas previstas · registre apenas o que realizou.",13,mutedColor)
+        CoachRoadmap.show(this,page,roadmap)
+        line(page,"A justificativa reflete a proposta confirmada. Edições manuais das fichas podem alterar a cobertura; revise no Coach.",12,mutedColor)
+        button(page,"Ver fichas do bloco",primary=true,action=::mySheets)
+        button(page,"Revisão semanal · ajustes adaptativos",primary=true,action=periodization::show)
+        button(page,"Alterar objetivo e preferências",action=planner::show)
     }
 
     private fun calendar() {
-        val page = screen("calendar", "Calendário")
-        val today = LocalDate.now()
-        val start = calendarWeek ?: maxOf(TrainingPlan.monday(today), TrainingPlan.start)
-        val full = TrainingPlan.complete(start)
-        val picker = row(page)
-        button(picker, "Anterior", weighted = true) {
-            calendarWeek = start.minusWeeks(1)
-            calendar()
+        val page=screen("calendar","Calendário")
+        val today=LocalDate.now()
+        val start=calendarWeek ?: TrainingPlan.monday(today)
+        val date=calendarDay?.takeIf{it in start..start.plusDays(6)} ?: today.takeIf{it in start..start.plusDays(6)} ?: start
+        val header=card(page)
+        val picker=row(header)
+        button(picker,"‹ Anterior",weighted=true,compact=true){openCalendar(start.minusWeeks(1).plusDays((date.dayOfWeek.value-1).toLong()))}
+        button(picker,"Hoje",weighted=true,compact=true){openCalendar(today)}
+        button(picker,"Próxima ›",weighted=true,compact=true){openCalendar(start.plusWeeks(1).plusDays((date.dayOfWeek.value-1).toLong()))}
+        line(header,"${start.br()} a ${start.plusDays(6).br()}",16,bold=true)
+        WeekStrip.show(this,header,start,date,::openCalendar)
+        line(header,"✓ Registrado   • Programado   – Descanso",11,mutedColor)
+        val count=store.plannedCounts(start,7)
+        val sessions=store.sessions().filter{it.date in start..start.plusDays(6)}
+        line(header,"Força: ${sessions.filter(store::hasStrength).map{it.date}.distinct().size}/${count.first} · Cardio: ${sessions.filter(store::hasCardio).map{it.date}.distinct().size}/${count.second}",13)
+        val plan=store.planned(date)
+        val full=plan==Workout.PERSONAL||plan==TrainingPlan.complete(date)
+        val item=card(page,highlighted=date==today)
+        line(item,date.format(DateTimeFormatter.ofPattern("EEEE",ptBr)).replaceFirstChar{it.titlecase(ptBr)}+" · "+date.br(),14,accentColor,bold=true)
+        line(item,plan?.let{store.workoutTitle(it,full,date)} ?: "Dia de descanso",21,bold=true)
+        val logged=sessions.filter{it.date==date}
+        if(logged.isNotEmpty())logged.forEach{loggedSession->
+            line(item,"✓ ${store.workoutTitle(loggedSession.workout,loggedSession.full,date)} · ${loggedSession.logs.size} registros",13,successColor)
+            if(loggedSession.workout!=plan || loggedSession.full!=full)button(item,"Ver treino registrado"){workout(loggedSession.workout,loggedSession.full,date,::calendar)}
         }
-        button(picker, "Próxima", weighted = true) {
-            calendarWeek = start.plusWeeks(1)
-            calendar()
+        if(plan!=null){
+            val exercises=store.items(Session(date,plan,full))
+            line(item,"${exercises.size} exercícios",13,mutedColor)
+            exercises.take(4).forEach{line(item,"• ${it.name}",13)}
+            if(exercises.size>4)line(item,"+ ${exercises.size-4} exercícios",12,mutedColor)
+            button(item,if(date>today)"Ver ficha" else "Abrir ficha",primary=true){workout(plan,full,date,::calendar)}
         }
-        line(page, "${start.br()} a ${start.plusDays(6).br()}", 19, bold = true)
-        line(page, "Rodízio A → B → C · 1 completa, 2 expressas e 2 em casa", 14, mutedColor)
-        val sessions = store.sessions().groupBy(Session::date)
-        repeat(7) { offset ->
-            val date = start.plusDays(offset.toLong())
-            val plan = store.planned(date)
-            val item = card(page)
-            val day = date.format(DateTimeFormatter.ofPattern("EEEE", ptBr))
-                .replaceFirstChar { it.titlecase(ptBr) }
-            line(item, "$day · ${date.br()}", 14, accentColor, bold = true)
-            line(item, plan?.let { store.workoutTitle(it,it==full||it==Workout.PERSONAL,date) } ?: "Sem sessão programada", 19, bold = true)
-            val logged = sessions[date].orEmpty()
-            if (logged.isNotEmpty()) line(item, logged.joinToString(" · ") { store.workoutTitle(it.workout,it.full,it.date) } +
-                " ✓", 14, mutedColor)
-            button(item, "Reagendar este dia") { insights.choosePlan(date) { calendar() } }
-            if (plan != null) button(item, if (date > today) "Ver ficha" else "Abrir ficha") {
-                workout(plan, plan == full || plan == Workout.PERSONAL, date, ::calendar)
-            }
-        }
+        button(item,"Reagendar este dia"){insights.choosePlan(date){calendar()}}
+        button(page,"Configurar plano no Coach",action=::settings)
+        line(page,"Toque em um dia da semana para consultar o treino.",12,mutedColor)
     }
 
     private fun workout(plan: Workout, full: Boolean, date: LocalDate, returnTo: () -> Unit = ::home) {
@@ -420,6 +539,7 @@ class MainActivity : Activity() {
             val item = card(page)
             line(item, it.name, 17, bold = true)
             line(item, describe(it), 14, mutedColor)
+            it.effort?.let{effort->line(item,"Esforço: ${effort.label}",14,accentColor)}
             it.rounds.forEach { round ->
                 val values = listOfNotNull(round.reps?.let { reps -> "$reps reps" },
                     round.load?.let { load -> "${load.br()} kg" },
@@ -573,3 +693,5 @@ class MainActivity : Activity() {
         }
     }
 }
+
+

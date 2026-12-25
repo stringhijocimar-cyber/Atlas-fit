@@ -20,7 +20,8 @@ internal class ExerciseScreens(private val ui: MainActivity) {
     private var librarySearch = ""
     private var filter = "Todos"
 
-    fun library() {
+    fun library(initialFilter:String?=null) {
+        if(initialFilter!=null){filter=initialFilter;librarySearch=""}
         val page = ui.screen("library", "Biblioteca visual")
         ui.line(page, "Busque por exercício, músculo ou equipamento.", 14, mutedColor)
         val search = ui.field(page, "Buscar exercício", librarySearch, numeric = false).apply {
@@ -40,15 +41,17 @@ internal class ExerciseScreens(private val ui: MainActivity) {
             val query = librarySearch.searchKey()
             val matches = ExerciseGuides.exercises.filter { exercise ->
                 val guide = ExerciseGuides[exercise]
-                (filter == "Todos" || filter == guide.equipment) &&
-                    "${exercise.name} ${guide.target} ${guide.equipment}".searchKey().contains(query)
+                val choice=CoachEngine.catalog.firstOrNull{it.exercise.name==exercise.name}
+                val calisthenics=choice!=null&&choice.gear.all{it in listOf("Apoio firme","Cadeira firme","Degrau firme","Barra fixa","Barra baixa fixa","Barras paralelas")}&&guide.id !in setOf("home_walk","extra_jog","extra_outdoor_bike")
+                (filter == "Todos" || filter == guide.equipment || filter=="Calistenia"&&calisthenics || filter=="Sem equipamento"&&choice?.gear?.isEmpty()==true) &&
+                    "${exercise.name} ${guide.target} ${guide.primary} ${guide.secondary} ${guide.equipment} ${choice?.group.orEmpty()}".searchKey().contains(query)
             }
             ui.line(list, "${matches.size} EXERCÍCIOS", 11, accentColor, bold = true).letterSpacing = .12f
             if (matches.isEmpty()) ui.line(list, "Nenhum exercício com esses filtros.", 15, mutedColor)
             matches.forEach { exercise -> tile(list, exercise, ExerciseGuides[exercise].equipment) { guide(exercise) } }
         }
 
-        val controls = (listOf("Todos") + ExerciseGuides.exercises.map { ExerciseGuides[it].equipment }.distinct())
+        val controls = (listOf("Todos","Calistenia","Sem equipamento") + ExerciseGuides.exercises.map { ExerciseGuides[it].equipment }.distinct().filterNot{it=="Sem equipamento"})
             .associateWith { name ->
                 ui.button(chips, name, compact = true, primary = filter == name) {
                     filter = name
@@ -66,8 +69,8 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         render()
     }
 
-    private fun guide(exercise: Exercise) {
-        val page = ui.screen("guide", exercise.name, ::library)
+    fun guide(exercise: Exercise,returnTo:()->Unit = {library()}) {
+        val page = ui.screen("guide", exercise.name, returnTo)
         media.overview(page, exercise)
         instructions(page, exercise)
         ui.addLoadHistory(page, exercise.name)
@@ -78,6 +81,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         val page = ui.screen("workout", ui.store.workoutTitle(plan,slot.full,slot.date), returnTo)
         val saved = ui.store.sessions().find(slot::sameSlot)
         val draft = ui.store.draft(slot)
+        val sheet=ui.store.sheet(slot)
         val items = ui.store.items(slot)
         if (items.isEmpty()) { ui.line(page,"Nenhum exercício disponível nesta ficha.",15,mutedColor); return }
         val enabled = slot.date <= LocalDate.now()
@@ -86,7 +90,10 @@ internal class ExerciseScreens(private val ui: MainActivity) {
             return WorkoutDraft().also { ui.store.saveDraft(slot, it) }
         }
         fun open(index: Int) {
-            if (enabled) exercise(slot, items, index, saved, begin(), returnTo)
+            if (enabled) {
+                if(!ui.store.freezeSheet(slot)){ui.message("Não foi possível preservar a ficha.");return}
+                exercise(slot, items, index, saved, begin(), returnTo)
+            }
             else {
                 val preview = ui.screen("guide", items[index].name) { workout(slot, returnTo) }
                 media.overview(preview, items[index])
@@ -114,12 +121,9 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         }
         summary.addView(progress, LinearLayout.LayoutParams(-1, ui.dp(8)).apply { bottomMargin = ui.dp(7) })
         ui.line(summary, slot.date.br(), 14, mutedColor)
-        val note = when (plan) {
-            Workout.CARDIO -> "20 min de esteira ou bicicleta + 5–10 min de mobilidade."
-            Workout.PESOS -> "10–15 min de bicicleta + 15 min de pesos leves."
-            else -> if (slot.full) null else "Versão expressa · até 30 min"
-        }
-        if (note != null) ui.line(summary, note, 13, mutedColor)
+        SheetProgress(ui,summary).update(sheet.budget,items.size)
+        if(count==items.size)ui.line(summary,"Todos os exercícios registrados",14,successColor,bold=true)
+        if(saved==null&&draft==null&&slot.date>=LocalDate.now())ui.button(summary,"Editar estrutura da ficha"){ui.editWorkout(slot){workout(slot,returnTo)}}
         if (enabled) {
             val first = items.indexOfFirst { item ->
                 val old = saved?.logs?.find { it.name == item.name }
@@ -138,7 +142,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
             val old = saved?.logs?.find { it.name == item.name }
             val entry = draft?.exercises?.get(item.name)
             val log = if (entry == null) old else entry.log(item, old)
-            val status = if (log == null) ui.store.personalPrescription(slot.date,item.name)?.takeIf { plan == Workout.PERSONAL } ?: "${index + 1} / ${items.size}" else "✓ ${ui.describe(log)}"
+            val status = if (log == null) sheet.items.firstOrNull{it.name==item.name}?.prescription ?: "${index + 1} / ${items.size}" else "✓ ${ui.describe(log)}"
             tile(page, item, status) { open(index) }
         }
         if (enabled && draft != null) ui.button(page, "Finalizar e salvar treino", primary = true) {
@@ -153,16 +157,27 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         val entry = draft.exercises.getOrPut(exercise.name) { ExerciseDraft.fromLog(old) }
         val page = ui.screen("exercise", exercise.name) { workout(slot, returnTo) }
         ui.line(page, "${ui.store.workoutTitle(slot.workout,slot.full,slot.date)}   /   ${index + 1} de ${items.size}", 13, accentColor, bold = true)
-        if (slot.workout == Workout.PERSONAL) ui.store.personalPrescription(slot.date,exercise.name)?.let { ui.line(page,"Referência do plano: $it",14,accentColor) }
+        val sheet=ui.store.sheet(slot)
+        sheet.items.firstOrNull{it.name==exercise.name}?.prescription?.let { ui.line(page,"Referência do plano: $it",14,accentColor) }
         media.overview(page, exercise, compact = true)
         val timer = ui.card(page, highlighted = true)
         val clocks = ui.row(timer)
         val elapsed = clockTile(clocks, "TEMPO DE TREINO")
         val rest = clockTile(clocks, "DESCANSO")
+        val timeLabel=ui.line(timer,"",13,accentColor,bold=true)
+        val timeBar=ProgressBar(ui,null,android.R.attr.progressBarStyleHorizontal).apply{
+            max=sheet.targetMinutes*60
+            progressTintList=android.content.res.ColorStateList.valueOf(successColor)
+            progressBackgroundTintList=android.content.res.ColorStateList.valueOf(outlineColor)
+        }
+        timer.addView(timeBar,LinearLayout.LayoutParams(-1,ui.dp(8)))
         var restToggle: android.widget.Button? = null
         fun tick() {
             val now = System.currentTimeMillis()
-            elapsed.text = clockText(draft.elapsed(now))
+            val actual=draft.elapsed(now)
+            elapsed.text = clockText(actual)
+            timeBar.progress=actual.coerceIn(0,sheet.targetMinutes*60L).toInt()
+            timeLabel.text=if(actual>=sheet.targetMinutes*60L)"Tempo previsto atingido · finalize com segurança" else "Tempo utilizado · ${clockText(actual)} / ${sheet.targetMinutes} min"
             val seconds = draft.remaining(now)
             rest.text = when {
                 seconds > 0 -> clockText(seconds)
@@ -206,12 +221,27 @@ internal class ExerciseScreens(private val ui: MainActivity) {
             .flatMap { it.logs.asSequence() }.firstOrNull { it.name == exercise.name }?.let(ui::describe)
             ?: ui.store.legacyLoad(slot.workout, exercise).takeIf(String::isNotBlank)
         if (previous != null) ui.line(page, "Último registro · $previous", 13, mutedColor)
+        if (!exercise.timed) {
+            val history=ExercisePerformance.history(ui.store.sessions(),exercise.name,minOf(slot.date,LocalDate.now()),slot)
+            val last=history.firstOrNull()
+            if(last!=null){
+                val performance=ui.card(page)
+                ui.section(performance,"Evolução do exercício")
+                ui.line(performance,"Última sessão recente · ${last.session.date.br()}",13,accentColor)
+                val measured=last.log.rounds.sortedBy{it.number}
+                if(measured.isNotEmpty()) measured.forEach{round->
+                    ui.line(performance,"Série ${round.number} · ${round.reps?.let{"$it rep."}?:"repetições não informadas"} · ${round.load?.let{"$it kg"}?:"carga não informada"}",13,mutedColor)
+                } else ui.line(performance,"Registro anterior resumido · ${ui.describe(last.log)}",13,mutedColor)
+                last.log.effort?.let{ui.line(performance,"Esforço: ${it.label}",13,mutedColor)}
+                ExercisePerformance.signal(history)?.let{ui.line(performance,ExercisePerformance.message(it),13,accentColor)}
+            }
+        }
 
         fun persist() {
             entry.changed = true
             ui.store.saveDraft(slot, draft)
         }
-        if (exercise.cardio) {
+        if (exercise.timed) {
             val inputs = ui.card(page)
             ui.section(inputs, "Registrar atividade")
             val minutes = ui.field(inputs, "Minutos", entry.minutes, decimals = false)
@@ -304,6 +334,23 @@ internal class ExerciseScreens(private val ui: MainActivity) {
                 } else remove()
             }
         }
+        if (!exercise.timed && (old==null||old.rounds.isNotEmpty())) {
+            val feedback=ui.card(page)
+            ui.section(feedback,"Como foi o esforço?")
+            ui.line(feedback,"Opcional · repetições que você estima que ainda conseguiria fazer com boa técnica. A avaliação é salva junto com as séries registradas.",13,mutedColor)
+            val selection=ui.line(feedback,entry.effort?.label?:"Sem avaliação",14,accentColor,bold=true)
+            ui.button(feedback,"Avaliar esforço") {
+                val choices=listOf("Sem avaliação")+ExerciseEffort.entries.map{it.label}
+                AlertDialog.Builder(ui).setTitle("Esforço percebido")
+                    .setSingleChoiceItems(choices.toTypedArray(),entry.effort?.ordinal?.plus(1)?:0){dialog,position->
+                        entry.effort=ExerciseEffort.entries.getOrNull(position-1)
+                        persist()
+                        selection.text=entry.effort?.label?:"Sem avaliação"
+                        dialog.dismiss()
+                        if(entry.effort==ExerciseEffort.PAIN)ui.message("Interrompa o movimento doloroso e procure orientação. Não marque série que não realizou.")
+                    }.setNegativeButton("Cancelar",null).show()
+            }
+        }
         val navigation = ui.row(page)
         if (index > 0) ui.button(navigation, "‹ Anterior", weighted = true) {
             exercise(slot, items, index - 1, saved, draft, returnTo)
@@ -321,7 +368,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
     private fun finish(slot: Session, saved: Session?, draft: WorkoutDraft, items: List<Exercise>) {
         val invalid = items.firstOrNull { item ->
             val entry = draft.exercises[item.name] ?: return@firstOrNull false
-            if (item.cardio) entry.cardioDone && !validMinutes(entry.minutes)
+            if (item.timed) entry.cardioDone && !validMinutes(entry.minutes)
             else entry.rounds.any { it.done && !it.valid() }
         }
         if (invalid != null) {
@@ -356,7 +403,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
             android.content.res.ColorStateList.valueOf(0x2269d3ff), null, ui.surface(Color.WHITE, 20)
         )
         val split = ui.row(tile).apply { gravity = Gravity.CENTER_VERTICAL }
-        split.addView(ExerciseArt.phase(ui, guide, end = true), LinearLayout.LayoutParams(ui.dp(92), ui.dp(84)))
+        if(ExerciseVisuals.has(ui,guide))split.addView(ExerciseArt.phase(ui, guide, end = true), LinearLayout.LayoutParams(ui.dp(92), ui.dp(84)))
         val info = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(12), 0, ui.dp(4), 0)
@@ -365,6 +412,7 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         ui.line(info, exercise.name, 16, bold = true)
         ui.line(info, "• ${guide.primary}", 12, successColor)
         ui.line(info, label, 12, mutedColor)
+        if(!ExerciseVisuals.has(ui,guide))ui.line(info,"Guia textual · poses em revisão",11,mutedColor)
         ui.line(split, "›", 24, accentColor)
     }
 
@@ -429,3 +477,5 @@ internal class ExerciseScreens(private val ui: MainActivity) {
         })
     }
 }
+
+

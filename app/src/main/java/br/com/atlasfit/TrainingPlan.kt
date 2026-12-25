@@ -3,7 +3,7 @@ package br.com.atlasfit
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-internal data class Exercise(val name: String, val cardio: Boolean = false)
+internal data class Exercise(val name: String, val cardio: Boolean = false,val timed:Boolean=cardio)
 
 internal enum class Workout(val title: String, val exercises: List<Exercise>, val express: List<Int> = emptyList()) {
     A("Ficha A", listOf(
@@ -81,3 +81,4 @@ internal fun String.localDate(): LocalDate? =
 
 internal fun String.decimal(): Double? =
     trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+
